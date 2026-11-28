@@ -43,7 +43,7 @@ Plan on about an hour the first time. Every command below is copy and paste.
 
 1. Signed in as **alexx** on kick.com: **Settings → Developer** → create an app.
 2. **Redirect URL:** `https://usecodealex.com/auth/kick/callback` (exactly this).
-3. Turn on the **user:read** scope if the form lists scopes.
+3. Tick these scopes: **user:read**, **channel:read**, **chat:write** and **events:subscribe**.
 4. **Enable Webhooks:** switch it on and set the URL to `https://usecodealex.com/webhooks/kick`.
    This is how Kick sends Alex's chat messages (daily check-ins) and live/offline changes to the site.
 5. Copy the **Client ID** and **Client Secret**. Never post the secret anywhere public.
@@ -146,6 +146,11 @@ You should see `Kick sign-in: on`. Check it from anywhere:
 https://usecodealex.com/api/health
 ```
 
+## Chat bot (posts giveaway messages)
+
+In **Admin → Giveaway → Connect chat bot**, sign in with the Kick account that should post in Alex's chat
+(Alex's own account, or a separate bot account). Kick asks for chat permission once. The tokens stay on the server.
+
 ## First start
 
 1. Open **https://usecodealex.com/#admin** → **Sign in with Kick** as **alexx**.
@@ -164,17 +169,19 @@ Picked automatically once the casino APIs are connected. Weeks run Monday 00:00 
 Winners are saved in **Admin → Payouts → weekly winners** every Monday.
 To pick by hand instead, turn off **Pick automatically** in **Admin → Players**.
 
-### Daily SOL giveaway (off by default)
+### Live giveaways (off by default)
 
-Turn it on in **Admin → Site → Daily SOL giveaway**. While it's off, it's hidden everywhere on the site and chat check-ins are ignored.
+Turn them on in **Admin → Site → Live giveaways** and publish.
 
-- Players link their Kick, then get their Vega or Rugs.fun account approved.
-- Each player gets a personal code that changes every day.
-- They type `!link CODE` in Alex's Kick chat while he's live. The site marks them checked in within seconds.
-- **Admin → Giveaway** shows who checked in today and has a big **Draw winner** button for doing it on stream.
-- Days that aren't drawn by 00:00 UTC are drawn automatically.
-- Mark the winner paid with the transaction link, like race payouts.
-- If someone says their check-in didn't count, **Recent check-in attempts** shows why (wrong code, not live, account not approved).
+1. **Admin → Giveaway → New giveaway**: keyword (e.g. `!alex`), prize, entry time, number of winners → **Start**.
+   The bot posts it in chat and a pop-up shows the countdown and entries.
+2. Viewers type the keyword. Only Kick accounts linked on the site with an approved Vega or Rugs.fun account count,
+   once each. Anyone who won in the last 7 days is skipped.
+3. When time is up (or **Close entries now**), tap **Roll winner**. The names spin, the bot posts the winner.
+4. The winner types `!claim` in chat within 30 seconds. No claim means an automatic reroll.
+5. Mark winners paid under **Winners to pay**.
+
+**Recent chat entries** in the Giveaway tab shows why someone's entry didn't count (not linked, already in, won in the last 7 days).
 
 From then on, races close by themselves at their end time:
 - The final top places are saved as a payout list in **Payouts**, marked unpaid.

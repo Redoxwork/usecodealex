@@ -18,7 +18,7 @@ const { Kick } = require('./lib/kick');
 const { make } = require('./lib/casinos/generic');
 const R = require('./lib/races');
 const { verifyWallet } = require('./lib/wallet');
-const { Giveaway } = require('./lib/giveaway');
+const { Rounds } = require('./lib/rounds');
 
 const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -45,7 +45,7 @@ const kick = new Kick({
   redirectUri: SITE_URL + '/auth/kick/callback',
 });
 const CASINOS = { vega: make('VEGA'), rugs: make('RUGS') };
-const give = new Giveaway(db, SECRET);
+const give = new Rounds(db, { chat: (t) => botSay(t), eligible: (k) => eligible(k), log: (...a) => log(...a) });
 
 // ---------- helpers ----------
 function loadEnv(file) {
@@ -388,27 +388,56 @@ const seenEvents = new Map(); // message id -> time, so a retried delivery is on
 function giveCfg() {
   const p = pub();
   const g = (p && p.cfg.site && p.cfg.site.giveaway) || {};
-  return { on: g.on === true, word: String(g.word || '!link').trim() || '!link' };
+  return { on: g.on === true };
 }
+const devLinked = new Set();
 function eligible(kickName) {
+  if (DEV_LOGIN && devLinked.has(String(kickName).toLowerCase())) return true;
   return myLinks(kickName).some((l) => l.st === 'ok');
 }
+// Recent giveaway chat activity, so Alex can answer "why didn't my entry count?"
+const giveLog = [];
 function onChat(ev) {
-  const g = giveCfg();
-  if (!g.on || !ev || !ev.sender || ev.sender.is_anonymous) return;
+  if (!giveCfg().on || !ev || !ev.sender || ev.sender.is_anonymous) return;
   if (live.kick.id && ev.broadcaster && ev.broadcaster.user_id !== live.kick.id) return;
-  const esc = g.word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const m = String(ev.content || '').match(new RegExp('^\\s*' + esc + '\\s+(\\d{4})\\b', 'i'));
-  if (!m) return;
   const who = String(ev.sender.username || '');
   if (!who) return;
-  if (give.isIn(who)) return give.note(who, 'already in today');
-  if (!live.kick.live) return give.note(who, 'Alex was not live');
-  if (!eligible(who)) return give.note(who, 'no approved Vega or Rugs.fun account');
-  if (m[1] !== give.code(who)) return give.note(who, 'wrong code ' + m[1]);
-  give.enter(who);
-  give.note(who, 'checked in');
-  log('[give] @' + who + ' checked in');
+  const res = give.onChat(who, ev.content);
+  if (!res) return;
+  giveLog.unshift({ kick: who, result: res, at: new Date().toISOString() });
+  giveLog.length = Math.min(giveLog.length, 40);
+}
+
+// ---------- chat bot (posts giveaway messages in Alex's chat) ----------
+// Alex (or a bot account he signs in with) connects once in Admin > Giveaway. Tokens stay on this server.
+async function botToken() {
+  const b = db.get('bot', null);
+  if (!b || !b.access) throw new Error('Chat bot not connected. Admin > Giveaway > Connect chat bot.');
+  if (Date.now() < b.exp - 120_000) return b.access;
+  const t = await kick.refresh(b.refresh);
+  db.set('bot', { ...b, ...t });
+  return t.access;
+}
+async function botSay(text) {
+  if (!kick.configured) return;
+  if (!live.kick.id) await pollKick();
+  if (!live.kick.id) throw new Error('Alex\'s Kick channel id is unknown yet.');
+  try {
+    await kick.sendChat(await botToken(), live.kick.id, text);
+    delete live.errors.chat;
+  } catch (e) {
+    if (e.status === 401) {
+      // token rejected: force a refresh once
+      const b = db.get('bot', null);
+      if (b) { db.set('bot', { ...b, exp: 0 }); try { await kick.sendChat(await botToken(), live.kick.id, text); delete live.errors.chat; return; } catch (e2) { e = e2; } }
+    }
+    live.errors.chat = e.message;
+    throw e;
+  }
+}
+function botInfo() {
+  const b = db.get('bot', null);
+  return { connected: !!(b && b.access), as: b ? b.kick : null, error: live.errors.chat || null };
 }
 async function webhook(req, res) {
   const raw = await readRaw(req);
@@ -509,7 +538,7 @@ async function route(req, res) {
   if (p === '/api/live') {
     const k = { ...live.kick };
     delete k.id;
-    return json(res, 200, { boards: live.boards, totals: live.totals, kick: k, star: live.star || {}, give: give.publicInfo(), at: live.at });
+    return json(res, 200, { boards: live.boards, totals: live.totals, kick: k, star: live.star || {}, give: give.publicInfo(sess && sess.kick), at: live.at });
   }
   if (p === '/api/status') {
     if (!(sess && roleOrOwner(sess.kick))) return json(res, 403, { error: 'Admins only' });
@@ -518,25 +547,24 @@ async function route(req, res) {
 
   if (p.startsWith('/api/giveaway')) {
     if (!(sess && roleOrOwner(sess.kick))) return json(res, 403, { error: 'Admins only' });
-    if (p === '/api/giveaway' && m === 'GET') return json(res, 200, give.admin());
+    if (p === '/api/giveaway' && m === 'GET') return json(res, 200, { ...give.admin(), log: giveLog.slice(0, 20), bot: botInfo(), live: !!live.kick.live, on: giveCfg().on });
+    if (p === '/api/giveaway/bot' && m === 'DELETE') { db.set('bot', null); return json(res, 200, { ok: true, bot: botInfo() }); }
     const b = await readBody(req, 20_000);
-    const day = /^\d{4}-\d\d-\d\d$/.test(b.day || '') ? b.day : give.today();
-    if (p === '/api/giveaway/draw' && m === 'POST') {
-      const w = give.draw(day, sess.kick, !!b.reroll);
-      log('[give] @' + sess.kick + ' drew @' + w.kick + ' for ' + day);
-      return json(res, 200, { ok: true, winner: w, ...give.admin() });
-    }
-    if (p === '/api/giveaway/paid' && m === 'POST') {
-      give.setPaid(day, b.paid, b.tx);
-      return json(res, 200, { ok: true, ...give.admin() });
-    }
-    return json(res, 404, { error: 'Not found' });
+    if (m !== 'POST') return json(res, 404, { error: 'Not found' });
+    if (p === '/api/giveaway/start') {
+      if (!giveCfg().on) return json(res, 400, { error: 'Switch the giveaway on in Site and publish first.' });
+      give.start({ keyword: b.keyword, prize: b.prize, seconds: b.seconds, winners: b.winners, by: sess.kick });
+    } else if (p === '/api/giveaway/close') give.close(sess.kick);
+    else if (p === '/api/giveaway/roll') give.roll(sess.kick);
+    else if (p === '/api/giveaway/cancel') give.cancel(sess.kick);
+    else if (p === '/api/giveaway/paid') give.setPaid(String(b.id || ''), String(b.kick || ''), b.paid, b.tx);
+    else return json(res, 404, { error: 'Not found' });
+    return json(res, 200, { ok: true, ...give.admin(), log: giveLog.slice(0, 20), bot: botInfo(), live: !!live.kick.live, on: giveCfg().on });
   }
 
   if (p === '/api/me') {
     if (!sess) return json(res, 200, { kick: null, signIn: kick.configured || DEV_LOGIN });
-    const g = giveCfg();
-    return json(res, 200, { kick: sess.kick, role: roleOrOwner(sess.kick), links: myLinks(sess.kick), checkin: { on: g.on, word: g.word, code: give.code(sess.kick), done: give.isIn(sess.kick), eligible: eligible(sess.kick), day: give.today() } });
+    return json(res, 200, { kick: sess.kick, role: roleOrOwner(sess.kick), links: myLinks(sess.kick), eligible: eligible(sess.kick), give: giveCfg().on ? give.publicInfo(sess.kick) : null });
   }
 
   if (p === '/api/link' && m === 'POST') {
@@ -572,10 +600,22 @@ async function route(req, res) {
     if (!kick.configured) return redirect(res, next + (next.includes('?') ? '&' : '?') + 'signin=off');
     return redirect(res, kick.authorizeUrl(next));
   }
+  if (p === '/auth/kick/bot') {
+    if (!(sess && roleOrOwner(sess.kick) === 'Owner')) return redirect(res, '/#admin');
+    if (!kick.configured) return redirect(res, '/?signin=off#admin');
+    return redirect(res, kick.authorizeUrl('bot', 'user:read chat:write'));
+  }
   if (p === '/auth/kick/callback') {
     try {
       if (u.searchParams.get('error')) throw new Error('Kick sign-in was cancelled.');
       const r = await kick.finish(u.searchParams.get('code'), u.searchParams.get('state'));
+      if (r.next === 'bot') {
+        if (!r.tokens) throw new Error('Kick did not return chat permission.');
+        db.set('bot', { kick: r.kick, uid: r.uid, ...r.tokens });
+        delete live.errors.chat;
+        log('[bot] chat bot connected as @' + r.kick);
+        return redirect(res, '/?bot=ok#admin');
+      }
       setSession(res, { kick: r.kick, uid: r.uid });
       log('[auth] signed in @' + r.kick);
       return redirect(res, safeNext(r.next));
@@ -583,6 +623,18 @@ async function route(req, res) {
       log('[auth]', e.message);
       return redirect(res, '/?signin=failed');
     }
+  }
+  if (p === '/api/dev/chat' && DEV_LOGIN && m === 'POST') {
+    // Testing only: pretend a Kick chat message arrived.
+    const b = await readBody(req, 5_000);
+    onChat({ sender: { username: String(b.u || '') }, content: String(b.t || '') });
+    return json(res, 200, { ok: true });
+  }
+  if (p === '/api/dev/link' && DEV_LOGIN && m === 'POST') {
+    // Testing only: mark a Kick name as linked and approved.
+    const b = await readBody(req, 5_000);
+    devLinked.add(String(b.u || '').toLowerCase());
+    return json(res, 200, { ok: true });
   }
   if (p === '/auth/dev' && DEV_LOGIN) {
     const name = String(u.searchParams.get('u') || '').replace(/[^\w.\-]/g, '').slice(0, 25);
@@ -625,7 +677,7 @@ const timers = [
   setInterval(() => { pollCasino('vega'); pollCasino('rugs'); }, POLL_MS),
   setInterval(raceClock, 30_000),
   setInterval(weekClock, 60_000),
-  setInterval(() => { try { const d = give.autoDraw(); if (d.length) log('[give] auto-drew', d.join(', ')); } catch (e) { log('[give]', e.message); } }, 60_000),
+  setInterval(() => { try { give.tick(); } catch (e) { log('[give]', e.message); } }, 1000),
 ];
 setTimeout(async () => { pollKick(); await Promise.all([pollCasino('vega'), pollCasino('rugs')]); raceClock(); weekClock(); }, 1000);
 

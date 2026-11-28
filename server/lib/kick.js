@@ -26,17 +26,17 @@ class Kick {
   }
 
   // Step 1: send the visitor to Kick.
-  authorizeUrl(next) {
+  authorizeUrl(next, scope = 'user:read') {
     const state = b64url(crypto.randomBytes(24));
     const verifier = b64url(crypto.randomBytes(48));
     const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
-    this.pending.set(state, { verifier, next, at: Date.now() });
+    this.pending.set(state, { verifier, next, scope, at: Date.now() });
     this._sweep();
     const q = new URLSearchParams({
       response_type: 'code',
       client_id: this.clientId,
       redirect_uri: this.redirectUri,
-      scope: 'user:read',
+      scope,
       state,
       code_challenge: challenge,
       code_challenge_method: 'S256',
@@ -62,8 +62,12 @@ class Kick {
     const j = await r.json();
     const u = j && j.data && j.data[0];
     if (!u || !u.name) throw new Error('Kick did not return a username.');
-    // We only need the name and id. The user token is not stored.
-    return { kick: u.name, uid: u.user_id, next: p.next };
+    // Normal sign-in: only the name and id are kept. The chat bot sign-in also returns its tokens.
+    const out = { kick: u.name, uid: u.user_id, next: p.next };
+    if (p.scope.includes('chat:write')) {
+      out.tokens = { access: tok.access_token, refresh: tok.refresh_token, exp: Date.now() + (Number(tok.expires_in) || 3600) * 1000 };
+    }
+    return out;
   }
 
   async _token(body) {
@@ -75,6 +79,30 @@ class Kick {
     const t = await r.text();
     if (!r.ok) throw new Error('Kick token request failed (' + r.status + '): ' + t.slice(0, 200));
     return JSON.parse(t);
+  }
+
+  // Refresh a chat bot token. Returns the new token set.
+  async refresh(refreshToken) {
+    const t = await this._token({
+      grant_type: 'refresh_token',
+      client_id: this.clientId,
+      client_secret: this.clientSecret,
+      refresh_token: refreshToken,
+    });
+    return { access: t.access_token, refresh: t.refresh_token || refreshToken, exp: Date.now() + (Number(t.expires_in) || 3600) * 1000 };
+  }
+
+  // Post a message in a channel's chat as the signed-in bot account (needs chat:write).
+  async sendChat(accessToken, broadcasterId, content) {
+    const r = await fetch(`${API}/chat`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ broadcaster_user_id: broadcasterId, content: String(content).slice(0, 500), type: 'user' }),
+    });
+    if (!r.ok) {
+      const t = await r.text();
+      throw Object.assign(new Error('Kick chat post failed (' + r.status + '): ' + t.slice(0, 160)), { status: r.status });
+    }
   }
 
   async _appToken() {
