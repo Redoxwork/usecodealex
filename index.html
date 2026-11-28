@@ -2540,6 +2540,12 @@ if(SV){(async()=>{
 
 function gRulesBox(){return GW()?'<div class="grules"><b>Giveaway rules</b><ul><li>Giveaways run live on Alex\'s Kick stream. When one opens, type the keyword in chat.</li><li>Only Kick accounts linked here with an approved Vega or Rugs.fun account count.</li><li>One entry each. Typing it again does nothing, so no need to spam.</li><li>Won in the last 7 days? You sit out until the week is up.</li><li>Winners have 30 seconds to type <b>!claim</b> in chat, or it rerolls.</li><li>One person, one account. Alt accounts get banned.</li></ul><label class="gagree"><input type="checkbox" id="gAgree"> I have read the giveaway rules</label></div>':''}
 function gAgreed(){const c=$('#gAgree');if(!c||c.checked)return true;toast('Tick the giveaway rules first');c.closest('.grules').classList.add('shake');setTimeout(()=>{const r=$('.grules');if(r)r.classList.remove('shake')},600);return false}
+/* copy the casino code when someone heads off to sign up */
+document.addEventListener('click',e=>{const a=e.target.closest('a[href]');if(!a||a.closest('#adm,#gPop'))return;const h=a.href||'';
+ let r=null;try{const host=new URL(h).hostname;if(/vega/i.test(host)||h===D.vega.ref)r='vega';else if(/rugs\.fun/i.test(host)||h===D.rugs.ref)r='rugs'}catch(er){return}
+ if(!r)return;const code=D[r].code;if(!code)return;
+ try{navigator.clipboard.writeText(code).catch(()=>{})}catch(er){}
+ toast(r==='vega'?'Code '+code+' copied · paste it in Promo Code when you sign up':'Code '+code+' copied · use it when you sign up')},true);
 /* ===== live keyword giveaways (server mode) ===== */
 let SVG={cur:null,recent:[]},GV=null,GVkey='',GPOP=false,GANIM=null;
 const GRULE='One entry each · Kick + casino account linked · winners skip 7 days · 30s to type !claim';
