@@ -182,7 +182,13 @@ const live = db.get('live', { boards: { vega: null, rugs: null }, totals: { vega
 function saveLive() { live.at = Date.now(); db.set('live', live); }
 
 let subsAt = 0;
-async function pollKick() {
+let kickBusy = null;
+// Only one Kick check at a time; callers that arrive mid-check wait for that one.
+function pollKick() {
+  if (!kickBusy) kickBusy = pollKickNow().finally(() => { kickBusy = null; });
+  return kickBusy;
+}
+async function pollKickNow() {
   if (!kick.configured) return;
   const p = pub();
   const url = (p && p.cfg.site && p.cfg.site.socials && p.cfg.site.socials.kick) || 'https://kick.com/alexx';
@@ -204,7 +210,13 @@ async function pollKick() {
   saveLive();
 }
 
-async function pollCasino(race) {
+const casinoBusy = {};
+// Only one pull per casino at a time; callers that arrive mid-pull share its result.
+function pollCasino(race) {
+  if (!casinoBusy[race]) casinoBusy[race] = pollCasinoNow(race).finally(() => { casinoBusy[race] = null; });
+  return casinoBusy[race];
+}
+async function pollCasinoNow(race) {
   const ad = CASINOS[race];
   const p = pub();
   if (!ad.configured || !p) return null;
@@ -473,10 +485,16 @@ const FILES = {
   '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png', 'public, max-age=86400'],
   '/favicon.ico': ['apple-touch-icon.png', 'image/png', 'public, max-age=86400'],
 };
+const ROBOTS = `User-agent: *\nAllow: /\nDisallow: /admin.html\nDisallow: /api/\nDisallow: /auth/\nSitemap: ${SITE_URL}/sitemap.xml\n`;
+const SITEMAP = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${SITE_URL}/</loc></url></urlset>\n`;
 const fileCache = new Map();
 function serveFile(res, urlPath) {
+  if (urlPath === '/robots.txt') return send(res, 200, ROBOTS, 'text/plain; charset=utf-8', { 'Cache-Control': 'public, max-age=86400' });
+  if (urlPath === '/sitemap.xml') return send(res, 200, SITEMAP, 'application/xml; charset=utf-8', { 'Cache-Control': 'public, max-age=86400' });
   const f = FILES[urlPath];
   if (!f) {
+    // Missing files (images, scripts, bot probes) get a plain 404, not a page redirect.
+    if (/\.[a-z0-9]{2,5}$/i.test(urlPath)) return send(res, 404, 'Not found', 'text/plain; charset=utf-8', { 'Cache-Control': 'no-store' });
     // Unknown page: send the site, which shows its own 404 screen.
     return redirect(res, '/#lost');
   }

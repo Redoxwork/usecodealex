@@ -46,8 +46,13 @@ class Store {
 
   flush() {
     const tmp = this.file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(this.data, null, 1));
-    fs.renameSync(tmp, this.file);
+    try {
+      fs.writeFileSync(tmp, JSON.stringify(this.data, null, 1));
+      fs.renameSync(tmp, this.file);
+    } catch (e) {
+      // Disk full or similar: keep running on what is in memory and try again on the next change.
+      console.error(new Date().toISOString(), '[store] save failed:', e.message);
+    }
   }
 }
 

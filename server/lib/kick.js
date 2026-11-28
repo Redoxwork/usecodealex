@@ -9,6 +9,9 @@ const crypto = require('crypto');
 const ID = process.env.KICK_ID_URL || 'https://id.kick.com';
 const API = process.env.KICK_API_URL || 'https://api.kick.com/public/v1';
 
+// Every call to Kick gives up after 15 seconds, so a stuck request can never pile up.
+const fetch = (url, opts = {}) => globalThis.fetch(url, { signal: AbortSignal.timeout(15_000), ...opts });
+
 const b64url = (buf) => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 class Kick {
@@ -30,8 +33,9 @@ class Kick {
     const state = b64url(crypto.randomBytes(24));
     const verifier = b64url(crypto.randomBytes(48));
     const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
-    this.pending.set(state, { verifier, next, scope, at: Date.now() });
     this._sweep();
+    if (this.pending.size >= 5000) this.pending.delete(this.pending.keys().next().value); // cap: drop the oldest
+    this.pending.set(state, { verifier, next, scope, at: Date.now() });
     const q = new URLSearchParams({
       response_type: 'code',
       client_id: this.clientId,
@@ -159,7 +163,10 @@ class Kick {
     const check = (key) => crypto.verify('sha256', data, key, Buffer.from(sig, 'base64'));
     try {
       if (check(await this.publicKey())) return true;
-      return check(await this.publicKey(true)); // key may have just been rotated
+      // The key may have just been rotated. Re-fetch it at most once every 5 minutes,
+      // so fake webhook posts can't make us hammer Kick.
+      if (this.pk && Date.now() - this.pk.at < 5 * 60_000) return false;
+      return check(await this.publicKey(true));
     } catch (e) {
       this.log.error('[kick] webhook verify', e.message);
       return false;

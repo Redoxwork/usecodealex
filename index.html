@@ -2301,7 +2301,7 @@ function onClick(e){const t=e.target.closest('button,[data-tab],[data-race]');if
  if(t.dataset.race&&!act){A.r=t.dataset.race;render();return}
  const r=A.r,rc=d.races[r],i=+t.dataset.i;
  switch(act){
- case 'login':{if(SV){location.href='/auth/kick?next='+encodeURIComponent('/#admin');return}const u=($('#admU').value||'').trim().replace(/^@/,'');const m=A.pub.players.mods.find(x=>x.kick.toLowerCase()===u.toLowerCase());if(!m){$('#admLe').textContent='@'+(u||'?')+' is not an admin on this site.';return}A.user=m.kick;try{sessionStorage.setItem('uca_admin',m.kick)}catch(er){}render();return}
+ case 'login':{if(SV){if(ME.signIn===false){const le=$('#admLe');if(le)le.textContent='Kick sign-in is not set up on the server yet. Add the Kick app ID and secret (see LAUNCH.md).';return}location.href='/auth/kick?next='+encodeURIComponent('/#admin');return}const u=($('#admU').value||'').trim().replace(/^@/,'');const m=A.pub.players.mods.find(x=>x.kick.toLowerCase()===u.toLowerCase());if(!m){$('#admLe').textContent='@'+(u||'?')+' is not an admin on this site.';return}A.user=m.kick;try{sessionStorage.setItem('uca_admin',m.kick)}catch(er){}render();return}
  case 'finPrev':closeAdm();showFin(r);return;
  case 'emptyPrev':closeAdm();DEMO.empty=true;if(r!==race)apply(r);location.hash='#leaderboard';renderBoard(r);toast('Empty board preview · reload to go back');return;
  case 'logout':A.user=null;try{sessionStorage.removeItem('uca_admin')}catch(er){}if(SV){location.href='/auth/logout?next=/';return}render();return;
@@ -2506,8 +2506,9 @@ const _lk0=renderLk;renderLk=function(){if(!SV)return _lk0();const r=race,s=LK[r
  $('#lkL').textContent=v?'Link Vega account':'Link Rugs.fun wallet';
  $('#lkSt').innerHTML=['Kick',v?'Vega account':'Wallet',v?'Approval':'Verified'].map((t,i)=>`<li class="${i<=s.st?'on':''}">${t}</li>`).join('');
  const note=$('#lk .lk-n');if(note)note.textContent=v?'Alex checks each Vega link once against his affiliate list.':'Signing is free. It is not a transaction.';
- if(!ME.kick){B.innerHTML=`<p class="lk-p">Sign in with Kick first. That is how we know who you are on stream${GW()?' and for live giveaways':''}.</p>${gRulesBox()}<button type="button" class="btn kick lk-b" id="lkGo"><span class="kk">K</span>Sign in with Kick</button>`;
-  $('#lkGo').onclick=()=>{if(!gAgreed())return;location.href='/auth/kick?next='+encodeURIComponent('/?lk='+r+(location.hash||''))};return}
+ if(!ME.kick&&ME.signIn===false){B.innerHTML=`<p class="lk-p">Kick sign-in opens soon. Alex is finishing the setup, so check back in a little while.</p><button type="button" class="btn kick lk-b" id="lkGo" disabled style="opacity:.55;cursor:not-allowed"><span class="kk">K</span>Kick sign-in coming soon</button>`;return}
+ if(!ME.kick){B.innerHTML=`<p class="lk-p">Sign in with Kick first. That is how we know who you are on stream${GW()?' and for live giveaways':''}.</p>${LKERR?`<p class="lk-p" style="color:#ff8a7a">${esc(LKERR)}</p>`:''}${gRulesBox()}<button type="button" class="btn kick lk-b" id="lkGo"><span class="kk">K</span>Sign in with Kick</button>`;
+  $('#lkGo').onclick=e=>{if(!gAgreed())return;LKERR='';const b=e.currentTarget;b.disabled=true;b.innerHTML='<span class="spin"></span>Opening Kick';location.href='/auth/kick?next='+encodeURIComponent('/?lk='+r+(location.hash||''))};return}
  if(s.st<2&&v){B.innerHTML=`<p class="lk-p">Signed in as <b>@${esc(ME.kick)}</b>. Type the Vega username you signed up with under code <b>${esc(D.vega.code)}</b>.</p><div class="sbox"><input id="lkIn" placeholder="Vega username" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="32"></div><button type="button" class="btn pri lk-b" id="lkGo" style="margin-top:12px">Send for approval</button><p class="lk-p" id="lkErr" style="margin-top:8px"></p>`;
   $('#lkGo').onclick=async e=>{const b=e.currentTarget,val=$('#lkIn').value.trim();if(!/^[\w.\-]{3,32}$/.test(val)){$('#lkErr').textContent='Enter your Vega username (3 to 32 letters, numbers, dots, dashes or underscores).';return}
    b.disabled=true;b.innerHTML='<span class="spin"></span>Sending';try{const j=await svFetch('/api/link',{method:'POST',body:{race:'vega',casino:val}});ME.links=j.links;svLinks();renderLk();renderMe(r)}catch(er){b.disabled=false;b.textContent='Send for approval';$('#lkErr').textContent=er.message}};return}
@@ -2535,8 +2536,12 @@ if(SV){(async()=>{
  setInterval(svPull,20000);setInterval(svLive,60000);setInterval(()=>{if(A.open&&A.user)svMe()},60000);
  const q=new URLSearchParams(location.search),lk=q.get('lk'),si=q.get('signin');
  if(lk||si){q.delete('lk');q.delete('signin');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+location.hash)}
- if(si==='failed')toast('Kick sign-in did not finish. Try again.');if(si==='off')toast('Kick sign-in is not set up yet.');
+ if(si==='failed')LKERR='Kick sign-in did not finish. Try again.';
+ if(si==='failed'||si==='off')toastLong(si==='off'?'Kick sign-in opens soon. Alex is finishing the setup.':LKERR);
  if(lk==='vega'||lk==='rugs'){if(lk!==race)apply(lk);openLk()}})()}
+var LKERR=window.LKERR||'';
+window.addEventListener('pageshow',e=>{if(e.persisted){const l=$('#lk');if(l&&!l.hidden)renderLk()}});
+function toastLong(m){toast(m);const t=$('#toast');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),5000)}
 
 function gRulesBox(){return GW()?'<div class="grules"><b>Giveaway rules</b><ul><li>Giveaways run live on Alex\'s Kick stream. When one opens, type the keyword in chat.</li><li>Only Kick accounts linked here with an approved Vega or Rugs.fun account count.</li><li>One entry each. Typing it again does nothing, so no need to spam.</li><li>Won in the last 7 days? You sit out until the week is up.</li><li>Winners have 30 seconds to type <b>!claim</b> in chat, or it rerolls.</li><li>One person, one account. Alt accounts get banned.</li></ul><label class="gagree"><input type="checkbox" id="gAgree"> I have read the giveaway rules</label></div>':''}
 function gAgreed(){const c=$('#gAgree');if(!c||c.checked)return true;toast('Tick the giveaway rules first');c.closest('.grules').classList.add('shake');setTimeout(()=>{const r=$('.grules');if(r)r.classList.remove('shake')},600);return false}
