@@ -1465,6 +1465,23 @@ body.gated{overflow:hidden}
 [data-race=rugs] .grules{background:#fffaf0;border-color:rgba(20,28,96,.12)}
 .gpop{position:fixed;inset:0;z-index:9600;background:rgba(4,6,10,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px}
 .gpop[hidden]{display:none}
+.gpopwin body{overflow:hidden!important;background:#0b0e14!important}
+.gpopwin body>*:not(#gPop):not(#toast){display:none!important}
+.gpopwin .gpop{background:#0b0e14;backdrop-filter:none;-webkit-backdrop-filter:none;padding:0}
+.gpopwin .gpop[hidden]{display:flex}
+.gpopwin .gpc{width:100%;height:100vh;max-height:none;border-radius:0;border:0;box-shadow:none;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4vmin 5vmin;background:radial-gradient(120% 80% at 50% 0%,rgba(83,252,24,.08),transparent 60%),#0b0e14}
+.gpopwin .gpc small{font-size:clamp(11px,2.8vmin,26px)}
+.gpopwin .gpc .gname{font-size:clamp(28px,12vmin,150px);margin:2vmin 0 1vmin}
+.gpopwin .gpc .gbig2{font-size:clamp(34px,16vmin,200px);margin:1vmin 0}
+.gpopwin .gpc .hint{font-size:clamp(12px,2.6vmin,24px)}
+.gpopwin .gpc .gnames{max-height:30vh;gap:1vmin;margin-top:2.4vmin}
+.gpopwin .gpc .gnames span{font-size:clamp(11px,2.4vmin,22px);padding:.6vmin 1.6vmin}
+.gpopwin .gpc .pbtn,.gpopwin .gpc .gbtn{font-size:clamp(13px,2.8vmin,24px);padding:1.6vmin 3.4vmin}
+.gpopwin .gpc .apill{font-size:clamp(12px,2.6vmin,22px)}
+.gpopwin .gpc .gx{display:none}
+.gpopwin #toast{z-index:9700}
+.gpout{position:absolute;top:12px;left:14px;background:none;border:0;color:#8C95A8;font-size:12px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+.gpopwin .gpout{display:none}
 .gpc{position:relative;overflow:hidden;width:min(520px,100%);max-height:90vh;overflow-y:auto;text-align:center;padding:30px 22px 24px;border-radius:22px;background:rgba(18,22,32,.96);border:1px solid rgba(255,255,255,.12);box-shadow:0 30px 80px -20px rgba(0,0,0,.8);color:#E9ECF3;font-family:Outfit,system-ui,sans-serif}
 .gpc small{display:block;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#8C95A8}
 .gpc .gname{display:block;margin:10px 0 6px;font-size:clamp(30px,8vw,52px);font-weight:800;letter-spacing:-.02em;word-break:break-all}
@@ -1673,6 +1690,7 @@ body.gated{overflow:hidden}
 
 <script>
 (function(){
+const POPWIN=new URLSearchParams(location.search).get('gpop')==='1';if(POPWIN){document.documentElement.classList.add('gpopwin');try{localStorage.setItem('uca_18','1')}catch(e){}}
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let race='vega';try{race=localStorage.getItem('vr_mock_race')||'vega'}catch(e){}
@@ -2160,7 +2178,7 @@ function saveDraft(){lsSet(KP+'draft',JSON.stringify(A.draft))}
 let dT=0;function onInput(e){const t=e.target;if(t.dataset.adj!=null){const r=A.r,v=t.value===''?0:+t.value;A.draft.races[r].adj=A.draft.races[r].adj||{};if(!v)delete A.draft.races[r].adj[t.dataset.adj];else A.draft.races[r].adj[t.dataset.adj]=v;meta();clearTimeout(dT);dT=setTimeout(saveDraft,250);return}
  const k=t.dataset.k;if(!k)return;let v=t.type==='checkbox'?t.checked:t.value;if(t.dataset.t==='n')v=t.value===''?'':+t.value;if(t.type==='datetime-local'&&v&&!isNaN(new Date(v)))v=new Date(v).toISOString();setP(A.draft,k,v);
  if(t.dataset.re&&e.type==='change'){saveDraft();render();return}if(t.dataset.re)return;meta();clearTimeout(dT);dT=setTimeout(saveDraft,250)}
-function toastA(m){const t=$('#adm .tst');if(!t)return;t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2200)}
+function toastA(m){if(POPWIN)return toast(m);const t=$('#adm .tst');if(!t)return;t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2200)}
 
 function fld(lbl,k,o={}){const tp=o.type||'text';let v=getP(A.draft,k);if(tp==='datetime-local'&&v&&!isNaN(new Date(v)))v=isoLocal(v);
  if(tp==='area')return `<label class="f"><span class="lb">${lbl}</span><textarea data-k="${k}" ${o.ph?`placeholder="${esc(o.ph)}"`:''}>${esc(v)}</textarea>${o.hint?`<div class="hint">${o.hint}</div>`:''}</label>`;
@@ -2631,7 +2649,7 @@ function vGive(){if(!GV){gvLoad(1);return '<div class="hd"><h1>Giveaway</h1></di
   <div class="arow" style="justify-content:center;margin-top:6px"><button type="button" class="pbtn gbig" data-act="gStart">Start giveaway</button></div>
   ${GV.on===false?'<div class="hint" style="margin-top:10px">The giveaway is switched off in Site. Switch it on and publish first.</div>':!GV.live?'<div class="hint" style="margin-top:10px">You look offline on Kick. You can still start one, but chat only sees it when you\'re live.</div>':''}</div>`;
  const hist=(GV.hist||[]).filter(h=>h.winners.length||h.entries.length);
- return `<div class="hd"><h1>Giveaway</h1><button type="button" class="gbtn" data-act="gRefresh">Refresh</button></div>${botCard}${form}
+ return `<div class="hd"><h1>Giveaway</h1><div class="arow" style="gap:8px"><button type="button" class="gbtn" data-act="gPopOut" title="Open the giveaway in its own window you can resize">Pop out ↗</button><button type="button" class="gbtn" data-act="gRefresh">Refresh</button></div></div>${botCard}${form}
  <h2>Winners to pay</h2><div class="list">${hist.length?hist.map(h=>`<div class="glz li" style="display:block"><div class="agr"><b>${esc(h.prize)} · ${esc(h.keyword)}</b><small>${gWhen(h.openedAt)} · ${h.entries.length} ${h.entries.length===1?'entry':'entries'}${h.status==='cancelled'?' · cancelled':''}${h.forfeit.length?' · '+h.forfeit.length+' no-show':''}</small></div>
   ${h.winners.length?h.winners.map((w,i)=>`<div class="arow" style="gap:8px;flex-wrap:wrap;margin-top:10px"><b style="min-width:110px">@${esc(w.kick)}${gNames(w.kick)}${w.chat?`<small style="display:block;font-weight:400;color:var(--mut);font-size:11px">chatting since ${gWhen(w.chat)}</small>`:''}</b><input type="text" id="gTx-${h.id}-${i}" value="${esc(w.tx||'')}" placeholder="Transaction link or note" style="flex:1;min-width:150px" aria-label="Payment note"><button type="button" class="${w.paid?'gbtn':'pbtn'}" data-act="gPaid" data-id="${h.id}" data-k="${esc(w.kick)}" data-i="${i}" data-v="${w.paid?0:1}">${w.paid?'Unmark paid':'Mark paid'}</button></div>`).join(''):'<div class="hint" style="margin-top:6px">No winner.</div>'}</div>`).join(''):'<div class="hint">No giveaways yet.</div>'}</div>
  <h2>Recent chat entries</h2><div class="hint" style="margin-bottom:8px">Helps when someone says their entry didn't count.</div><div class="list">${(GV.log||[]).length?GV.log.slice(0,15).map(a=>`<div class="glz li"><div class="agr"><b>@${esc(a.kick)}</b><small>${esc(a.result)} · ${ago(a.at)}</small></div></div>`).join(''):'<div class="hint">None yet.</div>'}</div>`}
@@ -2641,7 +2659,8 @@ function gPopEl(){let p=$('#gPop');if(!p){p=document.createElement('div');p.id='
 function gConfetti(box){if(reduce)return;const cols=['#7FD6A8','#E8B93A','#ffffff','#53fc18','#c3c9e8'];for(let i=0;i<70;i++){const s=document.createElement('i');s.className='gcf';s.style.left=(Math.random()*100)+'%';s.style.background=cols[i%cols.length];s.style.animationDelay=(Math.random()*.4)+'s';s.style.transform=`rotate(${Math.random()*360}deg)`;box.appendChild(s);setTimeout(()=>s.remove(),2600)}}
 let GPkey='';
 function gPopRender(){const p=gPopEl(),c=GV&&GV.cur;if(!GPOP){p.hidden=true;return}p.hidden=false;
- if(!c){p.innerHTML='';return}
+ if(POPWIN&&!A.user){p.innerHTML=`<div class="gpc"><small>Giveaway window</small><b class="gname" style="font-size:clamp(22px,7vmin,60px)">Sign in as admin</b><div class="hint">Open the admin in this browser and sign in with Kick, then reopen this window.</div></div>`;GPkey='';return}
+ if(!c||(POPWIN&&['done','cancelled'].includes(c.status)&&Date.now()-Date.parse(c.endedAt||0)>120000)){if(POPWIN){if(GPkey!=='idle'){GPkey='idle';p.innerHTML=`<div class="gpc"><small>Giveaway</small><b class="gname" style="font-size:clamp(22px,8vmin,80px)">Waiting for the next giveaway</b><div class="hint">Start one from Admin › Giveaway. It shows here live.</div></div>`}}else p.innerHTML='';return}
  const key=c.status+'|'+(c.pend?c.pend.kick+c.pend.revealAt:'')+'|'+c.winners.length+'|'+(c.status==='open'?c.entries.length:'');
  const names=c.entries.map(e=>e.kick);
  if(c.status==='spin'&&c.pend){if(GANIM===c.pend.revealAt)return;GANIM=c.pend.revealAt;GPkey=key;
@@ -2651,7 +2670,7 @@ function gPopRender(){const p=gPopEl(),c=GV&&GV.cur;if(!GPOP){p.hidden=true;retu
    i=(i+1)%names.length;el.textContent='@'+names[i];const k=1-Math.min(1,left/4500);setTimeout(step,45+300*k*k)};step();return}
  if(key===GPkey&&c.status!=='open'&&c.status!=='claim'){return}GPkey=key;
  const winners=c.winners.map(w=>`<span class="apill paid">@${esc(w.kick)}</span>`).join(' ');
- const close='<button type="button" class="gx" data-act="gPopX" aria-label="Close">×</button>';
+ const close='<button type="button" class="gpout" data-act="gPopOut" title="Open in its own window you can resize">Pop out ↗</button><button type="button" class="gx" data-act="gPopX" aria-label="Close">×</button>';
  let body='';
  if(c.status==='open')body=`<small>Entries open · type in chat</small><b class="gname">${esc(c.keyword)}</b><div class="gbig2 mono" data-t="${esc(c.closesAt)}" id="gCd">${gLeftA(c.closesAt)}</div><div class="hint">${esc(c.prize)} · ${c.want} winner${c.want>1?'s':''} · <b>${c.entries.length}</b> entered${c.ignored?' · '+c.ignored+' not eligible':''}</div><div class="gnames">${names.slice(-24).reverse().map(n=>`<span>@${esc(n)}</span>`).join('')||'<span class="hint">Waiting for entries…</span>'}</div><div class="arow" style="justify-content:center;gap:8px;margin-top:14px"><button type="button" class="pbtn" data-act="gClose">Close entries now</button><button type="button" class="gbtn" data-act="gCancel">Cancel</button></div>`;
  else if(c.status==='closed')body=`<small>Entries closed · ${c.entries.length} in the pot</small><b class="gname">${c.winners.length?'Winner '+(c.winners.length+1)+' of '+c.want:'Ready to roll'}</b>${winners?'<div style="margin:6px 0">'+winners+'</div>':''}<div class="arow" style="justify-content:center;gap:8px;margin-top:14px"><button type="button" class="pbtn gbig" data-act="gRoll">Roll winner</button><button type="button" class="gbtn" data-act="gCancel">${c.winners.length?'Finish':'Cancel'}</button></div>`;
@@ -2661,19 +2680,22 @@ function gPopRender(){const p=gPopEl(),c=GV&&GV.cur;if(!GPOP){p.hidden=true;retu
  p.innerHTML=`<div class="gpc">${close}${body}</div>`;
  if(c.status==='claim'&&GANIM===(c.pend&&c.pend.revealAt)){GANIM='shown';gConfetti(p.querySelector('.gpc'))}}
 setInterval(()=>{const e=$('#gCd');if(e)e.textContent=gLeftA(e.dataset.t)},250);
+let GWIN=null;
 async function gAct(path,body){try{GV=await svFetch('/api/giveaway/'+path,{method:'POST',body:body||{}});GVkey='';if(GPOP)gPopRender();render();return true}catch(e){toastA(e.message);const er=$('#gErr');if(er)er.textContent=e.message;return false}}
 document.addEventListener('click',async e=>{const t=e.target.closest('[data-act^="g"]');if(!t||!SV||!t.closest('#adm,#gPop'))return;const a=t.dataset.act;e.stopPropagation();
  if(a==='gStart'){const kw=$('#gKw').value.trim(),pz=$('#gPz').value.trim(),sec=$('#gSec').value,wn=$('#gWn').value;try{localStorage.setItem('uca_gkw',kw);localStorage.setItem('uca_gpz',pz);localStorage.setItem('uca_gsec',sec);localStorage.setItem('uca_gwn',wn)}catch(er){}
-  if(await gAct('start',{keyword:kw,prize:pz,seconds:+sec,winners:+wn})){GPOP=true;GPkey='';gPopRender()}}
+  if(await gAct('start',{keyword:kw,prize:pz,seconds:+sec,winners:+wn})){if(GWIN&&!GWIN.closed){GWIN.focus();toastA('Giveaway started · showing in its own window');return}GPOP=true;GPkey='';gPopRender()}}
  else if(a==='gOpen'){GPOP=true;GPkey='';gPopRender()}
- else if(a==='gPopX'){GPOP=false;GANIM=null;gPopRender()}
+ else if(a==='gPopX'){if(POPWIN){GPkey='idle';GV=Object.assign({},GV,{cur:null});gPopRender();return}GPOP=false;GANIM=null;gPopRender()}
+ else if(a==='gPopOut'){const w=window.open('/?gpop=1','ucaGiveaway','popup=yes,width=460,height=720,resizable=yes');if(w){GWIN=w;w.focus();GPOP=false;GANIM=null;gPopRender();toastA('Giveaway opened in its own window')}else toastA('Your browser blocked the pop-up. Allow pop-ups for this site.')}
  else if(a==='gClose')gAct('close');
  else if(a==='gRoll')gAct('roll');
  else if(a==='gCancel'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Tap again to confirm';setTimeout(()=>{if(t.isConnected){t.dataset.sure='';t.textContent='Cancel'}},3000);return}gAct('cancel')}
  else if(a==='gPaid'){const tx=($('#gTx-'+t.dataset.id+'-'+t.dataset.i)||{}).value||'';if(await gAct('paid',{id:t.dataset.id,kick:t.dataset.k,paid:!!+t.dataset.v,tx}))toastA(+t.dataset.v?'Marked paid':'Marked not paid')}
  else if(a==='gBotOff'){try{GV=await svFetch('/api/giveaway/bot',{method:'DELETE'});GVkey='';render();toastA('Chat bot disconnected')}catch(er){toastA(er.message)}}
  else if(a==='gRefresh')gvLoad(1)},true);
-if(SV){setInterval(()=>{if(A.open&&A.user&&(GPOP||A.tab==='give'))gvLoad()},GPOP?1000:1000);
+if(SV){setInterval(()=>{if((A.open||POPWIN)&&A.user&&(GPOP||A.tab==='give'))gvLoad()},1000);
+ if(POPWIN){document.title='Giveaway · UseCodeAlex';GPOP=true;const boot=setInterval(()=>{if(ME&&!('links' in ME)){clearInterval(boot);GPkey='';if(A.user)gvLoad(1);else gPopRender()}},200)}
  // visitors: refresh the giveaway card quickly while one is running
  setInterval(async()=>{if(document.visibilityState!=='visible'||!GW())return;const g=gInfo();const hot=g&&g.cur;if(!hot&&Date.now()%30000>5000)return;
   try{const j=await svFetch('/api/live');if(j.give){SVG=j.give;if(ME.kick&&ME.give)ME.give=j.give;renderCi()}}catch(e){}},5000);
