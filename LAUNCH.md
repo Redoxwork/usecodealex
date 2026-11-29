@@ -175,13 +175,14 @@ Turn them on in **Admin → Site → Live giveaways** and publish.
 
 1. **Admin → Giveaway → New giveaway**: keyword (e.g. `!alex`), prize, entry time, number of winners → **Start**.
    The bot posts it in chat and a pop-up shows the countdown and entries.
-2. Viewers type the keyword. Only Kick accounts linked on the site with an approved Vega or Rugs.fun account count,
-   once each. Anyone who won in the last 7 days is skipped.
+2. Viewers type the keyword. It counts for anyone who signed in with Kick on the site and whose first chat
+   message this stream was at least 10 minutes earlier, once each. Anyone who won in the last 7 days is skipped.
+   (Change the 10 minutes with `GIVEAWAY_CHAT_MINUTES=` in `server/.env`.)
 3. When time is up (or **Close entries now**), tap **Roll winner**. The names spin, the bot posts the winner.
 4. The winner types `!claim` in chat within 30 seconds. No claim means an automatic reroll.
 5. Mark winners paid under **Winners to pay**.
 
-**Recent chat entries** in the Giveaway tab shows why someone's entry didn't count (not linked, already in, won in the last 7 days).
+**Recent chat entries** in the Giveaway tab shows why someone's entry didn't count (not signed in on the site, chatting under 10 min, already in, won in the last 7 days).
 
 From then on, races close by themselves at their end time:
 - The final top places are saved as a payout list in **Payouts**, marked unpaid.
@@ -217,7 +218,7 @@ cd /opt/usecodealex && git pull && systemctl restart usecodealex
 
 ## Backups
 
-All settings, links and payout history live in one file: `server/data/db.json`. Daily copy:
+All settings, Kick sign-ins and payout history live in one file: `server/data/db.json`. Daily copy:
 
 ```bash
 mkdir -p /root/backups

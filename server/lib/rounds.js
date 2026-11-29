@@ -3,8 +3,8 @@
 //
 // 1. Alex starts a giveaway in the admin: keyword, prize, how long entries stay open, how many winners.
 //    The bot posts it in his Kick chat.
-// 2. Viewers type the keyword. Only Kick accounts linked on the site with an approved Vega or
-//    Rugs.fun account count, once each. Anyone who won in the last 7 days is skipped.
+// 2. Viewers type the keyword. It counts for anyone who signed in with Kick on the site and has been
+//    chatting in this stream for 10+ minutes, once each. Anyone who won in the last 7 days is skipped.
 // 3. When time is up entries close. Alex taps Roll winner: the admin spins, the bot posts the winner.
 // 4. The winner types !claim within 30 seconds, or the site rerolls automatically.
 const crypto = require('crypto');
@@ -17,10 +17,12 @@ const err = (msg, code = 400) => Object.assign(new Error(msg), { code });
 const mins = (s) => (s % 60 ? s + 's' : s / 60 + ' min');
 
 class Rounds {
-  constructor(store, { chat, eligible, log }) {
+  constructor(store, { chat, eligible, firstChat, chatMin = 10, log }) {
+    this.chatMin = chatMin;
     this.store = store;
     this.chat = chat; // async (text) => void
-    this.eligible = eligible; // (kick) => bool
+    this.eligible = eligible; // (kick) => true, or a short reason it doesn't count
+    this.firstChat = firstChat || (() => null); // (kick) => ISO time of their first chat this stream
     this.log = log;
   }
 
@@ -80,7 +82,7 @@ class Rounds {
     };
     s.cur = r;
     this._save(s);
-    this._say(`🎁 GIVEAWAY OPEN! Type ${kw} to enter · Prize: ${pz}${want > 1 ? ' · ' + want + ' winners' : ''} · ${mins(sec)} to enter. Kick + casino account must be linked on usecodealex.com`);
+    this._say(`🎁 GIVEAWAY OPEN! Type ${kw} to enter · Prize: ${pz}${want > 1 ? ' · ' + want + ' winners' : ''} · ${mins(sec)} to enter. Sign in with Kick on usecodealex.com and be chatting ${this.chatMin}+ min to count`);
     this.log('[give] @' + by + ' started ' + kw + ' for ' + pz);
     return r;
   }
@@ -95,7 +97,8 @@ class Rounds {
 
     if (first === '!claim' && r.status === 'claim' && r.pend && lc(r.pend.kick) === lc(kick)) {
       if (now > Date.parse(r.pend.until)) return 'claim too late';
-      const w = { kick: r.pend.kick, at: new Date().toISOString(), paid: false, tx: '' };
+      const e = r.entries.find((x) => lc(x.kick) === lc(r.pend.kick));
+      const w = { kick: r.pend.kick, at: new Date().toISOString(), paid: false, tx: '', chat: e ? e.chat || null : null };
       r.winners.push(w);
       s.wins.push({ kick: w.kick, at: w.at });
       r.pend = null;
@@ -109,13 +112,14 @@ class Rounds {
     if (r.status !== 'open' || first !== lc(r.keyword)) return null;
     if (now > Date.parse(r.closesAt)) return null;
     if (r.entries.some((e) => lc(e.kick) === lc(kick))) return 'already in';
-    const why = !this.eligible(kick) ? 'not linked' : this._cooling(s).has(lc(kick)) ? 'won in the last 7 days' : null;
+    const ok = this.eligible(kick);
+    const why = ok !== true ? ok || 'not eligible' : this._cooling(s).has(lc(kick)) ? 'won in the last 7 days' : null;
     if (why) {
       r.ignored++;
       this._save(s);
       return why;
     }
-    r.entries.push({ kick, at: new Date().toISOString() });
+    r.entries.push({ kick, at: new Date().toISOString(), chat: this.firstChat(kick) });
     this._save(s);
     return 'entered';
   }

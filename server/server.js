@@ -17,7 +17,6 @@ const { Store } = require('./lib/store');
 const { Kick } = require('./lib/kick');
 const { make } = require('./lib/casinos/generic');
 const R = require('./lib/races');
-const { verifyWallet } = require('./lib/wallet');
 const { Rounds } = require('./lib/rounds');
 
 const PORT = Number(process.env.PORT || 8080);
@@ -27,6 +26,7 @@ const SECRET = process.env.SESSION_SECRET || '';
 const DEV_LOGIN = process.env.DEV_LOGIN === '1';
 const ROOT = path.join(__dirname, '..');
 const DATA = process.env.DATA_FILE || path.join(__dirname, 'data', 'db.json');
+const CHAT_MIN = Math.max(0, Number(process.env.GIVEAWAY_CHAT_MINUTES || 10)); // minutes of chatting before a giveaway entry counts
 const POLL_MS = Math.max(30_000, Number(process.env.POLL_SECONDS || 120) * 1000);
 
 if (!SECRET || SECRET.length < 32) {
@@ -45,7 +45,7 @@ const kick = new Kick({
   redirectUri: SITE_URL + '/auth/kick/callback',
 });
 const CASINOS = { vega: make('VEGA'), rugs: make('RUGS') };
-const give = new Rounds(db, { chat: (t) => botSay(t), eligible: (k) => eligible(k), log: (...a) => log(...a) });
+const give = new Rounds(db, { chat: (t) => botSay(t), eligible: (k) => eligible(k), firstChat: (k) => firstChatAt(k), chatMin: CHAT_MIN, log: (...a) => log(...a) });
 
 // ---------- helpers ----------
 function loadEnv(file) {
@@ -195,6 +195,7 @@ async function pollKickNow() {
   const slug = url.replace(/\/+$/, '').split('/').pop();
   try {
     const c = await kick.channel(slug);
+    if (c.live && !live.kick.live) streamStarted('api');
     live.kick = { ok: true, ...c };
     delete live.errors.kick;
     if (c.id && process.env.KICK_WEBHOOKS !== 'off' && (!subsAt || Date.now() - subsAt > 30 * 60_000)) {
@@ -370,29 +371,48 @@ async function raceClock() {
   }
 }
 
-// ---------- player links ----------
-const nonces = new Map(); // kick -> { nonce, at }
-function addLink(kickName, race, casino, st) {
-  const p = pub();
-  if (!p) throw Object.assign(new Error('The site is not set up yet.'), { code: 503 });
-  const cfg = JSON.parse(JSON.stringify(p.cfg));
-  cfg.players = cfg.players || { mods: [], links: [] };
-  const links = (cfg.players.links = cfg.players.links || []);
-  const taken = links.find((l) => l.race === race && String(l.casino).toLowerCase() === casino.toLowerCase() && l.kick.toLowerCase() !== kickName.toLowerCase() && l.st !== 'no');
-  if (taken) throw Object.assign(new Error('That account is already linked to someone else. Ask Alex if it is yours.'), { code: 409 });
-  // One link per Kick account per race: replace the old request.
-  for (let i = links.length - 1; i >= 0; i--) if (links[i].race === race && links[i].kick.toLowerCase() === kickName.toLowerCase()) links.splice(i, 1);
-  const status = st || (cfg.players.autoApprove ? 'ok' : 'pending');
-  links.unshift({ kick: kickName, casino, race, st: status, at: new Date().toISOString() });
-  savePub(cfg, 'auto');
-  return status;
+// ---------- members + chat activity ----------
+// Anyone can join: sign in with Kick once on the site, then chat in Alex's stream.
+// A giveaway entry counts once your first chat message this stream is CHAT_MIN minutes old.
+const members = db.get('members', {}); // lowercased kick -> { kick, at }
+function addMember(kickName) {
+  const k = String(kickName).toLowerCase();
+  if (!members[k]) { members[k] = { kick: kickName, at: new Date().toISOString() }; db.set('members', members); }
 }
-function myLinks(kickName) {
-  const p = pub();
-  if (!p || !kickName) return [];
-  return ((p.cfg.players || {}).links || [])
-    .filter((l) => l.kick.toLowerCase() === kickName.toLowerCase())
-    .map((l) => ({ race: l.race, casino: l.casino, st: l.st }));
+const isMember = (kickName) => !!members[String(kickName || '').toLowerCase()];
+
+let chat = db.get('chat', null) || { stream: 0, first: {} }; // first chat time per viewer, this stream
+let chatDirty = false;
+function streamStarted(src) {
+  // Keep anyone who started chatting in the last 5 minutes (the live signal can lag the first messages).
+  const keep = {};
+  for (const [k, t] of Object.entries(chat.first)) if (Date.now() - t < 5 * 60_000) keep[k] = t;
+  chat = { stream: Date.now(), first: keep };
+  db.set('chat', chat);
+  chatDirty = false;
+  log('[chat] new stream (' + src + '), chat timers reset');
+}
+function sawChat(kickName) {
+  const k = String(kickName || '').toLowerCase();
+  if (!k || chat.first[k]) return;
+  chat.first[k] = Date.now();
+  chatDirty = true;
+}
+function firstChatAt(kickName) {
+  const t = chat.first[String(kickName || '').toLowerCase()];
+  return t ? new Date(t).toISOString() : null;
+}
+// true, or a short reason why the entry doesn't count (shown in the admin log)
+function eligible(kickName) {
+  if (DEV_LOGIN && devLinked.has(String(kickName).toLowerCase())) return true;
+  if (!isMember(kickName)) return 'not signed in on the site';
+  const t = chat.first[String(kickName).toLowerCase()];
+  if (!t || Date.now() - t < CHAT_MIN * 60_000) return 'chatting under ' + CHAT_MIN + ' min';
+  return true;
+}
+function chatStatus(kickName) {
+  const t = chat.first[String(kickName || '').toLowerCase()];
+  return { first: t ? new Date(t).toISOString() : null, need: CHAT_MIN, ready: eligible(kickName) === true, live: !!live.kick.live };
 }
 
 // ---------- Kick webhooks (chat check-ins, live status) ----------
@@ -403,17 +423,15 @@ function giveCfg() {
   return { on: g.on === true };
 }
 const devLinked = new Set();
-function eligible(kickName) {
-  if (DEV_LOGIN && devLinked.has(String(kickName).toLowerCase())) return true;
-  return myLinks(kickName).some((l) => l.st === 'ok');
-}
 // Recent giveaway chat activity, so Alex can answer "why didn't my entry count?"
 const giveLog = [];
 function onChat(ev) {
-  if (!giveCfg().on || !ev || !ev.sender || ev.sender.is_anonymous) return;
+  if (!ev || !ev.sender || ev.sender.is_anonymous) return;
   if (live.kick.id && ev.broadcaster && ev.broadcaster.user_id !== live.kick.id) return;
   const who = String(ev.sender.username || '');
   if (!who) return;
+  sawChat(who);
+  if (!giveCfg().on) return;
   const res = give.onChat(who, ev.content);
   if (!res) return;
   giveLog.unshift({ kick: who, result: res, at: new Date().toISOString() });
@@ -466,6 +484,7 @@ async function webhook(req, res) {
   const type = h['kick-event-type'];
   if (type === 'livestream.status.updated') {
     if (!live.kick.id || !ev.broadcaster || ev.broadcaster.user_id === live.kick.id) {
+      if (ev.is_live && !live.kick.live) streamStarted('webhook');
       live.kick = { ...live.kick, ok: true, live: !!ev.is_live, title: ev.title || live.kick.title, thumbnail: ev.is_live ? live.kick.thumbnail : '' };
       saveLive();
       log('[kick] stream ' + (ev.is_live ? 'started' : 'ended'));
@@ -560,7 +579,7 @@ async function route(req, res) {
   }
   if (p === '/api/status') {
     if (!(sess && roleOrOwner(sess.kick))) return json(res, 403, { error: 'Admins only' });
-    return json(res, 200, { errors: live.errors, at: live.at, kick: kick.configured, webhooks: kick.configured && process.env.KICK_WEBHOOKS !== 'off' && !live.errors.webhook && !!subsAt, vega: CASINOS.vega.configured, rugs: CASINOS.rugs.configured });
+    return json(res, 200, { members: Object.keys(members).length, chatMin: CHAT_MIN, errors: live.errors, at: live.at, kick: kick.configured, webhooks: kick.configured && process.env.KICK_WEBHOOKS !== 'off' && !live.errors.webhook && !!subsAt, vega: CASINOS.vega.configured, rugs: CASINOS.rugs.configured });
   }
 
   if (p.startsWith('/api/giveaway')) {
@@ -582,34 +601,8 @@ async function route(req, res) {
 
   if (p === '/api/me') {
     if (!sess) return json(res, 200, { kick: null, signIn: kick.configured || DEV_LOGIN });
-    return json(res, 200, { kick: sess.kick, role: roleOrOwner(sess.kick), links: myLinks(sess.kick), eligible: eligible(sess.kick), give: giveCfg().on ? give.publicInfo(sess.kick) : null });
-  }
-
-  if (p === '/api/link' && m === 'POST') {
-    if (!sess) return json(res, 401, { error: 'Sign in with Kick first.' });
-    const b = await readBody(req, 20_000);
-    if (b.race === 'vega') {
-      const name = String(b.casino || '').trim();
-      if (!/^[\w.\-]{3,32}$/.test(name)) return json(res, 400, { error: 'Enter your Vega username (3 to 32 letters, numbers, dots, dashes or underscores).' });
-      const st = addLink(sess.kick, 'vega', name);
-      return json(res, 200, { ok: true, st, links: myLinks(sess.kick) });
-    }
-    if (b.race === 'rugs') {
-      const n = nonces.get(sess.kick);
-      nonces.delete(sess.kick);
-      if (!n || Date.now() - n.at > 10 * 60 * 1000) return json(res, 400, { error: 'That request expired. Try again.' });
-      const msg = linkMessage(sess.kick, n.nonce);
-      if (!verifyWallet(String(b.wallet || ''), msg, String(b.sig || ''))) return json(res, 400, { error: 'Wallet signature did not match. Try again.' });
-      const st = addLink(sess.kick, 'rugs', String(b.wallet), 'ok');
-      return json(res, 200, { ok: true, st, links: myLinks(sess.kick) });
-    }
-    return json(res, 400, { error: 'Unknown race' });
-  }
-  if (p === '/api/link/nonce' && m === 'POST') {
-    if (!sess) return json(res, 401, { error: 'Sign in with Kick first.' });
-    const nonce = crypto.randomBytes(12).toString('hex');
-    nonces.set(sess.kick, { nonce, at: Date.now() });
-    return json(res, 200, { message: linkMessage(sess.kick, nonce) });
+    addMember(sess.kick); // signed in before members were tracked
+    return json(res, 200, { kick: sess.kick, role: roleOrOwner(sess.kick), chat: chatStatus(sess.kick), give: giveCfg().on ? give.publicInfo(sess.kick) : null });
   }
 
   // ---- sign in with Kick ----
@@ -635,6 +628,7 @@ async function route(req, res) {
         return redirect(res, '/?bot=ok#admin');
       }
       setSession(res, { kick: r.kick, uid: r.uid });
+      addMember(r.kick);
       log('[auth] signed in @' + r.kick);
       return redirect(res, safeNext(r.next));
     } catch (e) {
@@ -643,8 +637,9 @@ async function route(req, res) {
     }
   }
   if (p === '/api/dev/chat' && DEV_LOGIN && m === 'POST') {
-    // Testing only: pretend a Kick chat message arrived.
+    // Testing only: pretend a Kick chat message arrived. ago = minutes since their first chat.
     const b = await readBody(req, 5_000);
+    if (b.ago != null) chat.first[String(b.u || '').toLowerCase()] = Date.now() - Number(b.ago) * 60_000;
     onChat({ sender: { username: String(b.u || '') }, content: String(b.t || '') });
     return json(res, 200, { ok: true });
   }
@@ -658,6 +653,7 @@ async function route(req, res) {
     const name = String(u.searchParams.get('u') || '').replace(/[^\w.\-]/g, '').slice(0, 25);
     if (!name) return json(res, 400, { error: 'u= required' });
     setSession(res, { kick: name, uid: 0 });
+    addMember(name);
     return redirect(res, safeNext(u.searchParams.get('next')));
   }
   if (p === '/auth/logout') {
@@ -668,10 +664,6 @@ async function route(req, res) {
   if (p.startsWith('/api/')) return json(res, 404, { error: 'Not found' });
   if (m !== 'GET' && m !== 'HEAD') return json(res, 405, { error: 'Method not allowed' });
   return serveFile(res, p);
-}
-
-function linkMessage(kickName, nonce) {
-  return `UseCodeAlex: link this wallet to Kick @${kickName}. This is not a transaction and costs nothing. Code: ${nonce}`;
 }
 
 // ---------- start ----------
@@ -695,12 +687,14 @@ const timers = [
   setInterval(() => { pollCasino('vega'); pollCasino('rugs'); }, POLL_MS),
   setInterval(raceClock, 30_000),
   setInterval(weekClock, 60_000),
+  setInterval(() => { if (chatDirty) { chatDirty = false; db.set('chat', chat); } }, 30_000),
   setInterval(() => { try { give.tick(); } catch (e) { log('[give]', e.message); } }, 1000),
 ];
 setTimeout(async () => { pollKick(); await Promise.all([pollCasino('vega'), pollCasino('rugs')]); raceClock(); weekClock(); }, 1000);
 
 function stop() {
   timers.forEach(clearInterval);
+  if (chatDirty) db.data.chat = chat;
   try { db.flush(); } catch (_) {}
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 3000).unref();
