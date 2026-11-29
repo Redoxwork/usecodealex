@@ -16,6 +16,7 @@ loadEnv(path.join(__dirname, '.env'));
 const { Store } = require('./lib/store');
 const { Kick } = require('./lib/kick');
 const { make } = require('./lib/casinos/generic');
+const rugsPartner = require('./lib/casinos/rugs');
 const R = require('./lib/races');
 const { Rounds } = require('./lib/rounds');
 const { Media } = require('./lib/media');
@@ -46,7 +47,8 @@ const kick = new Kick({
   clientSecret: process.env.KICK_CLIENT_SECRET,
   redirectUri: SITE_URL + '/auth/kick/callback',
 });
-const CASINOS = { vega: make('VEGA'), rugs: make('RUGS') };
+// Rugs.fun: the Partner API (XP-based) when RUGS_PARTNER_KEY is set, otherwise the generic adapter.
+const CASINOS = { vega: make('VEGA'), rugs: process.env.RUGS_PARTNER_KEY ? rugsPartner.make(db, (...a) => log(...a)) : make('RUGS') };
 const give = new Rounds(db, { chat: (t) => botSay(t), eligible: (k) => eligible(k), firstChat: (k) => firstChatAt(k), chatMin: CHAT_MIN, log: (...a) => log(...a) });
 
 // ---------- helpers ----------
@@ -193,6 +195,8 @@ function savePub(cfg, by) {
 // ---------- live data (Kick + casinos) ----------
 const live = db.get('live', { boards: { vega: null, rugs: null }, totals: { vega: null, rugs: null }, kick: { ok: false, live: false }, at: 0, errors: {} });
 function saveLive() { live.at = Date.now(); db.set('live', live); }
+// Full usernames stay on the server (payouts, Alex's tips). Visitors only ever get masked names.
+const full = db.get('fullBoards', { vega: null, rugs: null });
 
 let subsAt = 0;
 let kickBusy = null;
@@ -238,23 +242,75 @@ async function pollCasinoNow(race) {
   const end = Date.parse(rc.end);
   if (isNaN(end)) return null;
   try {
-    const { rows, total } = await ad.fetchBoard({ start: R.startOf(end, rc.period), end: Math.min(Date.now(), end) });
-    live.boards[race] = rows.slice(0, 200).map((r) => [R.mask(r[0]), Math.round(r[1] * 100) / 100]);
+    const { rows, total } = await ad.fetchBoard({ start: R.startOf(end, rc.period), end: Math.min(Date.now(), end), raceEnd: end });
+    full[race] = rows.slice(0, 200).map((r) => [String(r[0]), Math.round(r[1] * 100) / 100]);
+    db.set('fullBoards', full);
+    live.boards[race] = full[race].map((r) => [R.mask(r[0]), r[1]]);
     live.totals[race] = Math.round(total * 100) / 100;
     delete live.errors[race];
     if (wk.start && wk.noData && wk.noData[race]) {
-      wk.base[race] = race === 'vega' ? amounts(live.boards[race]) : ranks(live.boards[race]);
+      wk.base[race] = race === 'vega' ? amounts(full[race]) : ranks(full[race]);
       wk.noData[race] = false;
       db.set('week', wk);
     }
     updateStars();
     saveLive();
-    return live.boards[race];
+    if (race === 'rugs' && CASINOS.rugs.tips) checkTips().catch((e) => log('[tips]', e.message));
+    return full[race];
   } catch (e) {
     live.errors[race] = e.message;
     saveLive();
     log('[' + race + ']', e.message);
     return null;
+  }
+}
+
+// ---------- Rugs.fun tips: mark winners paid automatically ----------
+// When Alex tips a race winner (or a giveaway winner's saved Rugs.fun name) on Rugs.fun,
+// the tip shows in the Partner API and the site marks that winner paid.
+let tipsState = 'unknown'; // unknown | ok | not-partner | error
+let tipsAt = 0;
+async function checkTips() {
+  if (Date.now() - tipsAt < 100_000) return;
+  const p = pub();
+  if (!p) return;
+  const pays = ((p.cfg.payouts || {}).rugs || []).filter((x) => x.at && x.rows.some((w) => !w.paid));
+  const ga = give.admin();
+  const gwin = [];
+  for (const r of [ga.cur, ...(ga.hist || [])]) {
+    if (!r) continue;
+    for (const w of r.winners || []) if (!w.paid && namesOf(w.kick).rugs) gwin.push({ id: r.id, kick: w.kick, rugs: namesOf(w.kick).rugs, at: Date.parse(w.at) || 0 });
+  }
+  if (!pays.length && !gwin.length) return;
+  tipsAt = Date.now();
+  const tips = await CASINOS.rugs.tips(100);
+  if (tips === null) { tipsState = 'not-partner'; return; }
+  tipsState = 'ok';
+  const used = new Set();
+  const take = (name, after) => {
+    const t = tips.find((x, i) => !used.has(i) && x.name && x.name.toLowerCase() === String(name).toLowerCase() && x.at >= after && used.add(i));
+    return t || null;
+  };
+  let changed = false;
+  const cfg = JSON.parse(JSON.stringify(p.cfg));
+  for (const x of (cfg.payouts.rugs || [])) {
+    if (!x.at) continue;
+    for (const w of x.rows) {
+      if (w.paid) continue;
+      const t = take(w.nm, x.at - 60_000);
+      if (t) {
+        w.paid = true;
+        w.tx = 'Tipped $' + t.usd.toFixed(2) + ' on Rugs.fun (auto)';
+        w.at = new Date(t.at).toISOString();
+        changed = true;
+        log('[tips] ' + w.nm + ' marked paid');
+      }
+    }
+  }
+  if (changed) savePub(cfg, 'auto');
+  for (const g of gwin) {
+    const t = take(g.rugs, g.at - 60_000);
+    if (t) { give.setPaid(g.id, g.kick, true, 'Tipped $' + t.usd.toFixed(2) + ' on Rugs.fun (auto)'); log('[tips] giveaway winner @' + g.kick + ' marked paid'); }
   }
 }
 
@@ -274,7 +330,7 @@ let wk = db.get('week', null) || { start: 0, base: { vega: {}, rugs: {} }, carry
 const amounts = (rows) => Object.fromEntries((rows || []).map((r) => [r[0], +r[1] || 0]));
 const ranks = (rows) => Object.fromEntries((rows || []).map((r, i) => [r[0], i + 1]));
 function weeklyLeader(race) {
-  const rows = live.boards[race];
+  const rows = full[race];
   if (!Array.isArray(rows) || !rows.length) return null;
   if (race === 'vega') {
     const base = wk.base.vega, carry = wk.carry.vega;
@@ -293,7 +349,7 @@ function weeklyLeader(race) {
   return best ? { nm: best.nm, v: '+' + best.c } : null;
 }
 function updateStars() {
-  live.star = { vega: weeklyLeader('vega'), rugs: weeklyLeader('rugs') };
+  live.star = { vega: weeklyLeader('vega'), rugs: weeklyLeader('rugs') }; // full names; masked in /api/live
 }
 let weekBusy = false;
 async function weekClock() {
@@ -324,7 +380,7 @@ async function weekClock() {
       }
     }
     // If a casino had no data yet, take its starting snapshot from the first data we get.
-    wk = { start: s, base: { vega: amounts(live.boards.vega), rugs: ranks(live.boards.rugs) }, carry: { vega: {}, rugs: {} }, noData: { vega: !Array.isArray(live.boards.vega), rugs: !Array.isArray(live.boards.rugs) } };
+    wk = { start: s, base: { vega: amounts(full.vega), rugs: ranks(full.rugs) }, carry: { vega: {}, rugs: {} }, noData: { vega: !Array.isArray(full.vega), rugs: !Array.isArray(full.rugs) } };
     db.set('week', wk);
     updateStars();
     saveLive();
@@ -356,7 +412,7 @@ async function raceClock() {
       const winners = prizes.map((pz, i) => (board[i] ? { nm: board[i][0], w: board[i][1], p: pz, paid: false, tx: '', at: '' } : null)).filter(Boolean);
       cfg.payouts = cfg.payouts || {};
       cfg.payouts[race] = cfg.payouts[race] || [];
-      if (winners.length) cfg.payouts[race].unshift({ m: R.label(race, end, rc.period), rows: winners });
+      if (winners.length) cfg.payouts[race].unshift({ m: R.label(race, end, rc.period), at: Date.now(), rows: winners });
       // Keep this week's progress across the race reset.
       if (race === 'vega') {
         for (const [n, w] of rows.map((x) => [String(x[0]), +x[1] || 0])) wk.carry.vega[n] = (wk.carry.vega[n] || 0) + (w - (wk.base.vega[n] || 0));
@@ -371,7 +427,10 @@ async function raceClock() {
       rc.board = null;
       rc.adj = {};
       rc.total = 0;
+      if (CASINOS[race].newRace) CASINOS[race].newRace();
       live.boards[race] = CASINOS[race].configured ? [] : null;
+      full[race] = CASINOS[race].configured ? [] : null;
+      db.set('fullBoards', full);
       live.totals[race] = CASINOS[race].configured ? 0 : null;
       changed = true;
       log(`[clock] ${race} race closed: ${winners.length} winners saved, next race ends ${rc.end}`);
@@ -638,11 +697,13 @@ async function route(req, res) {
   if (p === '/api/live') {
     const k = { ...live.kick };
     delete k.id;
-    return json(res, 200, { boards: live.boards, totals: live.totals, kick: k, star: live.star || {}, give: give.publicInfo(sess && sess.kick), at: live.at });
+    const st = {};
+    for (const [r, v] of Object.entries(live.star || {})) st[r] = v ? { ...v, nm: R.mask(v.nm) } : v;
+    return json(res, 200, { boards: live.boards, totals: live.totals, kick: k, star: st, give: give.publicInfo(sess && sess.kick), at: live.at });
   }
   if (p === '/api/status') {
     if (!(sess && roleOrOwner(sess.kick))) return json(res, 403, { error: 'Admins only' });
-    return json(res, 200, { members: Object.keys(members).length, chatMin: CHAT_MIN, errors: live.errors, at: live.at, kick: kick.configured, webhooks: kick.configured && process.env.KICK_WEBHOOKS !== 'off' && !live.errors.webhook && !!subsAt, vega: CASINOS.vega.configured, rugs: CASINOS.rugs.configured });
+    return json(res, 200, { rugsSource: CASINOS.rugs.kind || 'generic', tips: tipsState, members: Object.keys(members).length, chatMin: CHAT_MIN, errors: live.errors, at: live.at, kick: kick.configured, webhooks: kick.configured && process.env.KICK_WEBHOOKS !== 'off' && !live.errors.webhook && !!subsAt, vega: CASINOS.vega.configured, rugs: CASINOS.rugs.configured });
   }
 
   if (p.startsWith('/api/giveaway')) {

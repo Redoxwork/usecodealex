@@ -42,11 +42,13 @@ function mask(name) {
 
 // Same rules the site uses: apply admin hides and +/- adjustments, then sort.
 function finalBoard(rows, rc) {
+  // Admin hides / fixes may be keyed by the full name or by the masked name the admin sees.
   const hidden = rc.hidden || [];
   const adj = rc.adj || {};
+  const fix = (n) => (n in adj ? +adj[n] : mask(n) in adj ? +adj[mask(n)] : 0) || 0;
   return rows
-    .map((p) => [String(p[0]), (+p[1] || 0) + (+adj[p[0]] || 0)])
-    .filter((p) => !hidden.includes(p[0]) && p[1] > 0)
+    .map((p) => [String(p[0]), (+p[1] || 0) + fix(String(p[0]))])
+    .filter((p) => !hidden.includes(p[0]) && !hidden.includes(mask(p[0])) && p[1] > 0)
     .sort((a, b) => b[1] - a[1]);
 }
 

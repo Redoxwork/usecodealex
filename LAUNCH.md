@@ -249,3 +249,15 @@ Then tap **Publish**.
 Viewers sign in with Kick and can save their Vega and Rugs.fun usernames (optional, no approval).
 Each casino username can belong to one Kick account. Giveaway winners show their saved usernames
 with a copy button in Admin → Giveaway. Admin → Players → Saved usernames has **Free** for disputes.
+
+## Rugs.fun leaderboard (Partner API)
+
+`RUGS_PARTNER_KEY` in `server/.env` turns it on. Every 2 minutes the server reads all of Alex's referred
+players and their XP. Rugs.fun gives 1 XP per $0.01 of volume (buys and sells, leverage included), so the
+board shows **$ wagered this race = (XP now - XP when the race started) / 100**. Prizes stay in SOL.
+- The first time it runs, everyone starts at $0 from that moment.
+- Players who join with the code during a race count from their first bet.
+- Changing the end date in the admin does not reset the race; only a race closing does.
+- Race winners are saved with full usernames (Admin > Payouts) so Alex can tip them; visitors see masked names.
+- If Alex's account is a Rugs.fun partner, tips he sends after a race ends (or to a giveaway winner's saved
+  Rugs.fun username) mark that winner paid automatically within a few minutes.
