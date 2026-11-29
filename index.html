@@ -2655,17 +2655,18 @@ function vGive(){if(!GV){gvLoad(1);return '<div class="hd"><h1>Giveaway</h1></di
  <h2>Recent chat entries</h2><div class="hint" style="margin-bottom:8px">Helps when someone says their entry didn't count.</div><div class="list">${(GV.log||[]).length?GV.log.slice(0,15).map(a=>`<div class="glz li"><div class="agr"><b>@${esc(a.kick)}</b><small>${esc(a.result)} · ${ago(a.at)}</small></div></div>`).join(''):'<div class="hint">None yet.</div>'}</div>`}
 
 // the pop-up Alex runs the giveaway from
-function gPopEl(){let p=$('#gPop');if(!p){p=document.createElement('div');p.id='gPop';p.className='gpop';p.setAttribute('role','dialog');p.setAttribute('aria-label','Giveaway');document.body.appendChild(p)}return p}
-function gConfetti(box){if(reduce)return;const cols=['#7FD6A8','#E8B93A','#ffffff','#53fc18','#c3c9e8'];for(let i=0;i<70;i++){const s=document.createElement('i');s.className='gcf';s.style.left=(Math.random()*100)+'%';s.style.background=cols[i%cols.length];s.style.animationDelay=(Math.random()*.4)+'s';s.style.transform=`rotate(${Math.random()*360}deg)`;box.appendChild(s);setTimeout(()=>s.remove(),2600)}}
+var PIPW=null;const FLOAT=()=>POPWIN||!!PIPW;
+function gPopEl(){if(PIPW){const q=PIPW.document.getElementById('gPop');if(q)return q}let p=$('#gPop');if(!p){p=document.createElement('div');p.id='gPop';p.className='gpop';p.setAttribute('role','dialog');p.setAttribute('aria-label','Giveaway');document.body.appendChild(p)}return p}
+function gConfetti(box){if(reduce)return;const cols=['#7FD6A8','#E8B93A','#ffffff','#53fc18','#c3c9e8'];for(let i=0;i<70;i++){const s=box.ownerDocument.createElement('i');s.className='gcf';s.style.left=(Math.random()*100)+'%';s.style.background=cols[i%cols.length];s.style.animationDelay=(Math.random()*.4)+'s';s.style.transform=`rotate(${Math.random()*360}deg)`;box.appendChild(s);setTimeout(()=>s.remove(),2600)}}
 let GPkey='';
 function gPopRender(){const p=gPopEl(),c=GV&&GV.cur;if(!GPOP){p.hidden=true;return}p.hidden=false;
- if(POPWIN&&!A.user){p.innerHTML=`<div class="gpc"><small>Giveaway window</small><b class="gname" style="font-size:clamp(22px,7vmin,60px)">Sign in as admin</b><div class="hint">Open the admin in this browser and sign in with Kick, then reopen this window.</div></div>`;GPkey='';return}
- if(!c||(POPWIN&&['done','cancelled'].includes(c.status)&&Date.now()-Date.parse(c.endedAt||0)>120000)){if(POPWIN){if(GPkey!=='idle'){GPkey='idle';p.innerHTML=`<div class="gpc"><small>Giveaway</small><b class="gname" style="font-size:clamp(22px,8vmin,80px)">Waiting for the next giveaway</b><div class="hint">Start one from Admin › Giveaway. It shows here live.</div></div>`}}else p.innerHTML='';return}
+ if(FLOAT()&&!A.user){p.innerHTML=`<div class="gpc"><small>Giveaway window</small><b class="gname" style="font-size:clamp(22px,7vmin,60px)">Sign in as admin</b><div class="hint">Open the admin in this browser and sign in with Kick, then reopen this window.</div></div>`;GPkey='';return}
+ if(!c||(FLOAT()&&['done','cancelled'].includes(c.status)&&Date.now()-Date.parse(c.endedAt||0)>120000)){if(FLOAT()){if(GPkey!=='idle'){GPkey='idle';p.innerHTML=`<div class="gpc"><small>Giveaway</small><b class="gname" style="font-size:clamp(22px,8vmin,80px)">Waiting for the next giveaway</b><div class="hint">Start one from Admin › Giveaway. It shows here live.</div></div>`}}else p.innerHTML='';return}
  const key=c.status+'|'+(c.pend?c.pend.kick+c.pend.revealAt:'')+'|'+c.winners.length+'|'+(c.status==='open'?c.entries.length:'');
  const names=c.entries.map(e=>e.kick);
  if(c.status==='spin'&&c.pend){if(GANIM===c.pend.revealAt)return;GANIM=c.pend.revealAt;GPkey=key;
   p.innerHTML=`<div class="gpc"><small>Rolling · ${c.pend.pool} in the pot</small><b class="gname" id="gSpin">@${esc(names[0]||c.pend.kick)}</b><div class="hint">${esc(c.prize)}</div></div>`;
-  const end=Date.parse(c.pend.revealAt),el=$('#gSpin');let i=0;
+  const end=Date.parse(c.pend.revealAt),el=p.querySelector('#gSpin');let i=0;
   const step=()=>{if(!GPOP||!el.isConnected)return;const left=end-gNow();if(left<=0||reduce||names.length<2){el.textContent='@'+c.pend.kick;return}
    i=(i+1)%names.length;el.textContent='@'+names[i];const k=1-Math.min(1,left/4500);setTimeout(step,45+300*k*k)};step();return}
  if(key===GPkey&&c.status!=='open'&&c.status!=='claim'){return}GPkey=key;
@@ -2679,22 +2680,34 @@ function gPopRender(){const p=gPopEl(),c=GV&&GV.cur;if(!GPOP){p.hidden=true;retu
  else body=`<small>Giveaway cancelled</small><div class="arow" style="justify-content:center;margin-top:14px"><button type="button" class="pbtn" data-act="gPopX">Close</button></div>`;
  p.innerHTML=`<div class="gpc">${close}${body}</div>`;
  if(c.status==='claim'&&GANIM===(c.pend&&c.pend.revealAt)){GANIM='shown';gConfetti(p.querySelector('.gpc'))}}
-setInterval(()=>{const e=$('#gCd');if(e)e.textContent=gLeftA(e.dataset.t)},250);
+setInterval(()=>{[document,PIPW&&PIPW.document].forEach(d=>{const e=d&&d.getElementById('gCd');if(e)e.textContent=gLeftA(e.dataset.t)})},250);
 let GWIN=null;
+async function gFloat(){if(PIPW){try{PIPW.focus()}catch(e){}return true}
+ if(!('documentPictureInPicture' in window))return false;
+ try{const w=await documentPictureInPicture.requestWindow({width:460,height:640});const d=w.document;
+  d.documentElement.classList.add('gpopwin');d.title='Giveaway · UseCodeAlex';
+  document.querySelectorAll('style,link[rel="stylesheet"],link[rel="preconnect"]').forEach(n=>d.head.appendChild(n.cloneNode(true)));
+  const p=d.createElement('div');p.id='gPop';p.className='gpop';d.body.appendChild(p);
+  const t=document.getElementById('toast');if(t)d.body.appendChild(t.cloneNode(true));
+  d.addEventListener('click',gClick,true);
+  PIPW=w;const m=$('#gPop');if(m)m.hidden=true;GPOP=true;GPkey='';GANIM=null;
+  w.addEventListener('pagehide',()=>{PIPW=null;GPOP=false;GANIM=null;GPkey='';const m2=$('#gPop');if(m2){m2.hidden=true;m2.innerHTML=''}});
+  gvLoad(1);gPopRender();return true}catch(e){return false}}
 async function gAct(path,body){try{GV=await svFetch('/api/giveaway/'+path,{method:'POST',body:body||{}});GVkey='';if(GPOP)gPopRender();render();return true}catch(e){toastA(e.message);const er=$('#gErr');if(er)er.textContent=e.message;return false}}
-document.addEventListener('click',async e=>{const t=e.target.closest('[data-act^="g"]');if(!t||!SV||!t.closest('#adm,#gPop'))return;const a=t.dataset.act;e.stopPropagation();
+async function gClick(e){const t=e.target.closest('[data-act^="g"]');if(!t||!SV||!t.closest('#adm,#gPop'))return;const a=t.dataset.act;e.stopPropagation();
  if(a==='gStart'){const kw=$('#gKw').value.trim(),pz=$('#gPz').value.trim(),sec=$('#gSec').value,wn=$('#gWn').value;try{localStorage.setItem('uca_gkw',kw);localStorage.setItem('uca_gpz',pz);localStorage.setItem('uca_gsec',sec);localStorage.setItem('uca_gwn',wn)}catch(er){}
-  if(await gAct('start',{keyword:kw,prize:pz,seconds:+sec,winners:+wn})){if(GWIN&&!GWIN.closed){GWIN.focus();toastA('Giveaway started · showing in its own window');return}GPOP=true;GPkey='';gPopRender()}}
+  if(await gAct('start',{keyword:kw,prize:pz,seconds:+sec,winners:+wn})){if(PIPW){GPOP=true;GPkey='';gPopRender();toastA('Giveaway started · showing in the floating window');return}if(GWIN&&!GWIN.closed){GWIN.focus();toastA('Giveaway started · showing in its own window');return}GPOP=true;GPkey='';gPopRender()}}
  else if(a==='gOpen'){GPOP=true;GPkey='';gPopRender()}
- else if(a==='gPopX'){if(POPWIN){GPkey='idle';GV=Object.assign({},GV,{cur:null});gPopRender();return}GPOP=false;GANIM=null;gPopRender()}
- else if(a==='gPopOut'){const w=window.open('/?gpop=1','ucaGiveaway','popup=yes,width=460,height=720,resizable=yes');if(w){GWIN=w;w.focus();GPOP=false;GANIM=null;gPopRender();toastA('Giveaway opened in its own window')}else toastA('Your browser blocked the pop-up. Allow pop-ups for this site.')}
+ else if(a==='gPopX'){if(FLOAT()){GPkey='idle';GV=Object.assign({},GV,{cur:null});gPopRender();return}GPOP=false;GANIM=null;gPopRender()}
+ else if(a==='gPopOut'){if(await gFloat()){toastA('Giveaway is floating on top. Drag a corner to resize.');return}const w=window.open('/?gpop=1','ucaGiveaway','popup=yes,width=460,height=720,resizable=yes');if(w){GWIN=w;w.focus();GPOP=false;GANIM=null;gPopRender();toastA('Giveaway opened in its own window')}else toastA('Your browser blocked the pop-up. Allow pop-ups for this site.')}
  else if(a==='gClose')gAct('close');
  else if(a==='gRoll')gAct('roll');
  else if(a==='gCancel'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Tap again to confirm';setTimeout(()=>{if(t.isConnected){t.dataset.sure='';t.textContent='Cancel'}},3000);return}gAct('cancel')}
  else if(a==='gPaid'){const tx=($('#gTx-'+t.dataset.id+'-'+t.dataset.i)||{}).value||'';if(await gAct('paid',{id:t.dataset.id,kick:t.dataset.k,paid:!!+t.dataset.v,tx}))toastA(+t.dataset.v?'Marked paid':'Marked not paid')}
  else if(a==='gBotOff'){try{GV=await svFetch('/api/giveaway/bot',{method:'DELETE'});GVkey='';render();toastA('Chat bot disconnected')}catch(er){toastA(er.message)}}
- else if(a==='gRefresh')gvLoad(1)},true);
-if(SV){setInterval(()=>{if((A.open||POPWIN)&&A.user&&(GPOP||A.tab==='give'))gvLoad()},1000);
+ else if(a==='gRefresh')gvLoad(1)}
+document.addEventListener('click',gClick,true);
+if(SV){setInterval(()=>{if((A.open||FLOAT())&&A.user&&(GPOP||A.tab==='give'))gvLoad()},1000);
  if(POPWIN){document.title='Giveaway · UseCodeAlex';GPOP=true;const boot=setInterval(()=>{if(ME&&!('links' in ME)){clearInterval(boot);GPkey='';if(A.user)gvLoad(1);else gPopRender()}},200)}
  // visitors: refresh the giveaway card quickly while one is running
  setInterval(async()=>{if(document.visibilityState!=='visible'||!GW())return;const g=gInfo();const hot=g&&g.cur;if(!hot&&Date.now()%30000>5000)return;
