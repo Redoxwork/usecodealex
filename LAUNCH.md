@@ -233,3 +233,19 @@ systemctl restart usecodealex
 ```
 
 Never set `DEV_LOGIN=1` on the live server. The server refuses to start if you do.
+
+## Rugs.fun strategy video
+
+Admin → Site → Rugs.fun strategy section. It sits on the Rugs.fun homepage and autoplays muted.
+- **Kick clip:** paste the clip's share link and tap **Use clip**. The server downloads one copy
+  (about 720p) into `server/data/media/kick/` and plays it from usecodealex.com.
+  If Kick blocks the lookup, download the clip on Kick and use **Choose video** instead.
+- **Upload:** MP4/MOV/WebM up to 95 MB, saved in `server/data/media/up/`.
+- YouTube and direct `.mp4` links also work.
+Then tap **Publish**.
+
+## Viewer usernames
+
+Viewers sign in with Kick and can save their Vega and Rugs.fun usernames (optional, no approval).
+Each casino username can belong to one Kick account. Giveaway winners show their saved usernames
+with a copy button in Admin → Giveaway. Admin → Players → Saved usernames has **Free** for disputes.

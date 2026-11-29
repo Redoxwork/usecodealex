@@ -986,6 +986,11 @@ body:not([data-page=home]) .wrap>section:first-of-type{margin-top:18px}
 .lk-ok{display:inline-flex;align-items:center;gap:6px;margin:0 6px 8px 0;padding:5px 10px;border-radius:999px;font-size:12px;font-weight:700;color:var(--p);background:color-mix(in srgb,var(--p) 12%,transparent)}
 .lk-b{width:100%;margin-top:6px}
 .lk-l{display:block;margin:12px auto 0;border:0;background:none;color:var(--mute);font-size:14px;text-decoration:underline;min-height:40px}
+.lk-f{display:flex;flex-direction:column;gap:5px;margin-top:8px}
+.lk-f span{font-size:12px;color:var(--mute)}
+.lk-f input{min-height:46px;padding:0 14px;border:0;border-radius:12px;background:color-mix(in srgb,var(--ink) 5%,transparent);box-shadow:inset 0 0 0 1px var(--line2);color:var(--ink);font:inherit;font-size:16px;outline:0;transition:box-shadow .3s}
+.lk-f input:focus{box-shadow:inset 0 0 0 1px var(--p),0 0 0 4px color-mix(in srgb,var(--p) 14%,transparent)}
+.lk-names{border-top:1px solid var(--line2);margin-top:14px;padding-top:2px}
 .lk-p{color:var(--mute);font-size:14px;line-height:1.55;margin:4px 0 14px}
 .lk-n{font-size:12px;color:var(--mute);margin:14px 0 0;text-align:center}
 .spin{width:18px;height:18px;border-radius:50%;border:2.5px solid currentColor;border-right-color:transparent;animation:plspin .8s linear infinite}
@@ -1535,7 +1540,8 @@ body.gated{overflow:hidden}
    <p class="kwatch"><i></i>Watch Alex's stream and win rewards from watching</p>
    <div class="nh-stat"><b class="mono" id="nhWag">$0</b><span class="tx" data-v="WAGERED THIS MONTH" data-r="WAGERED THIS RACE">WAGERED THIS MONTH</span></div>
   </section>
-  <section class="nh-star" data-pg="home">
+  <section class="sec reveal rugonly" id="strat" data-pg="home" hidden></section>
+   <section class="nh-star" data-pg="home">
    <span class="nh-tag"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.6 6.6L21 9.5l-5 4.4 1.5 6.6L12 17l-5.5 3.5L8 13.9 3 9.5l6.4-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span class="tx" data-v="STAR OF THE WEEK" data-r="SURVIVOR OF THE WEEK">STAR OF THE WEEK</span></span>
    <div class="nh-sl"><i class="dot"></i><span class="tx" data-v="THIS WEEK'S HIGHEST WAGER" data-r="BIGGEST CLIMBER THIS WEEK">THIS WEEK'S HIGHEST WAGER</span></div>
    <div class="nh-sv" id="nhSv">$0</div>
@@ -1606,7 +1612,6 @@ body.gated{overflow:hidden}
    <div class="rows" id="rows"></div>
   </section>
 
-  <section class="sec reveal rugonly" id="strat" data-pg="leaderboard" hidden></section>
 
   <section class="sec reveal" id="daily" data-pg="weekly">
    <div class="glass sotd">
@@ -2072,13 +2077,21 @@ function swapAttrs(root,c){const v=c.races.vega,r=c.races.rugs,s=c.site.socials;
  const els=root.querySelectorAll?[...(root.matches&&root.matches('a,[data-c]')?[root]:[]),...root.querySelectorAll('a[href],[data-c]')]:[];
  els.forEach(e=>{if(e.closest('#adm'))return;const o=e.dataset.oh||e.getAttribute('href');if(o&&A[o]!==undefined){e.dataset.oh=o;e.setAttribute('href',A[o])}if(e.dataset.c){const oc=e.dataset.oc||e.dataset.c;e.dataset.oc=oc;e.dataset.c=oc==='ALEX'?v.code:oc==='Aleex'?r.code:oc;const b=e.querySelector('b');if(b)b.textContent=e.dataset.c}})}
 const MO=new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes){if(n.nodeType===3){if(n.parentElement&&!n.parentElement.closest('#adm,script,style')){const re=mkRe(TXT_DEF);if(re){re.lastIndex=0;if(re.test(n.data)){re.lastIndex=0;n.data=n.data.replace(re,x=>TXT_DEF[x])}}}}else if(n.nodeType===1&&!n.closest('#adm')){swapText(n,TXT_DEF);swapAttrs(n,CFG)}}});
-function renderStrat(c){const el=$('#strat');if(!el)return;const s=c.site.strategy;el.dataset.pg=s.on?'leaderboard':'off';if(!s.on){el.hidden=true}else if(document.body.dataset.page==='leaderboard')el.hidden=false;
- const u=String(s.video||'').trim();let v;const yt=u.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/);
+function renderStrat(c){const el=$('#strat');if(!el)return;const s=c.site.strategy;el.dataset.pg=s.on?'home':'off';if(!s.on){el.hidden=true}else if(document.body.dataset.page==='home')el.hidden=false;
+ const u=String(s.video||'').trim();if(el.dataset.v===u&&el.innerHTML&&el.dataset.t===s.title+s.p1+s.p2+s.ex)return;el.dataset.v=u;el.dataset.t=s.title+s.p1+s.p2+s.ex;
+ let v;const yt=u.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/);const own=/^\/media\/[\w\-./]+$/.test(u);
  if(yt)v=`<iframe src="https://www.youtube-nocookie.com/embed/${yt[1]}?autoplay=1&mute=1&loop=1&playlist=${yt[1]}&playsinline=1&rel=0" title="Strategy demo video" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe>`;
- else if(/^https:\/\/.+\.(mp4|webm|mov)(\?.*)?$/i.test(u))v=`<video src="${esc(u)}" autoplay muted loop playsinline controls preload="auto"></video>`;
+ else if(/\.m3u8$/i.test(u)&&(own||/^https:\/\//.test(u)))v=`<video data-hls="${esc(u)}" autoplay muted loop playsinline controls preload="auto"></video>`;
+ else if((own||/^https:\/\//.test(u))&&/\.(mp4|m4v|webm|mov)(\?.*)?$/i.test(u))v=`<video src="${esc(u)}" autoplay muted loop playsinline controls preload="auto"></video>`;
  else if(/^https:\/\//.test(u))v=`<a class="st-ph" href="${esc(u)}" target="_blank" rel="noopener"><i></i>Watch the demo</a>`;
  else v=`<div class="st-ph"><i></i>Demo video coming soon</div>`;
- el.innerHTML=`<div class="glass st-w"><span class="st-tag">Alex's tip</span><h2 class="st-h">${esc(s.title)}</h2><p>${esc(s.p1)}</p><p>${esc(s.p2)}</p>${s.ex?`<div class="st-ex"><b>Example:</b> ${esc(s.ex)}</div>`:''}<div class="st-v">${v}</div></div>`}
+ el.innerHTML=`<div class="glass st-w"><span class="st-tag">Alex's tip</span><h2 class="st-h">${esc(s.title)}</h2><p>${esc(s.p1)}</p><p>${esc(s.p2)}</p>${s.ex?`<div class="st-ex"><b>Example:</b> ${esc(s.ex)}</div>`:''}<div class="st-v">${v}</div></div>`;
+ const hv=el.querySelector('video[data-hls]');if(hv)playHls(hv,hv.dataset.hls);
+ el.querySelectorAll('video').forEach(x=>{x.muted=true;const go=()=>{const p=x.play();if(p&&p.catch)p.catch(()=>{})};x.addEventListener('canplay',go,{once:true});x.addEventListener('error',()=>{x.outerHTML='<div class="st-ph"><i></i>Video could not load</div>'},{once:true})})}
+let HLSP=null;
+function playHls(v,src){if(v.canPlayType('application/vnd.apple.mpegurl')){v.src=src;return}
+ HLSP=HLSP||new Promise((ok,bad)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js';sc.async=true;sc.onload=()=>ok(window.Hls);sc.onerror=bad;document.head.appendChild(sc)});
+ HLSP.then(H=>{if(!H||!H.isSupported()){v.src=src;return}const h=new H({capLevelToPlayerSize:true});h.loadSource(src);h.attachMedia(v)}).catch(()=>{v.src=src})}
 function applyCfg(c,first){CFG=c;
  ['vega','rugs'].forEach(r=>{const rc=c.races[r],d=D[r],b=boardFor(rc,r);
   d.pool=+rc.pool||0;d.poolTxt=r==='vega'?'$'+d.pool.toLocaleString('en-US'):solTxt(d.pool);d.prizes=rc.prizes.map(x=>+x||0);d.code=rc.code;d.ref=rc.ref;
@@ -2135,7 +2148,7 @@ function checks(c){const E=[],W=[];const go=(tab,r)=>({tab,r});
  });
  const s=c.site,soc=s.socials;[['X',soc.x],['Kick',soc.kick],['Telegram',soc.tg],['Discord',soc.dc]].forEach(([n,u])=>{if(u&&!/^https:\/\/\S+\.\S+/.test(u))E.push([n+' link must start with https://',go('site')])});
  if(s.strategy.on&&!String(s.strategy.video).trim())W.push(['Strategy section is on but has no video yet. A placeholder will show.',go('site')]);
- if(s.strategy.video&&!/^https:\/\//.test(s.strategy.video))E.push(['Strategy video link must start with https://',go('site')]);
+ if(s.strategy.video&&!/^https:\/\//.test(s.strategy.video)&&!/^\/media\//.test(s.strategy.video))E.push(['Strategy video link must start with https://',go('site')]);
  
  if(s.maintenance)W.push(['Maintenance mode is on. Visitors will only see the "back soon" screen.',go('site')]);
  const pend=0;
@@ -2199,6 +2212,7 @@ function vPlayers(){const r=A.r,k='races.'+r,rc=A.draft.races[r],d=A.draft;const
  <label class="f"><span class="lb">Paste one player per line: name, wager</span><textarea id="admImp" placeholder="Da***x, 20402&#10;Ni***p, 16920"></textarea></label>
  <div class="arow" style="margin-top:8px"><button type="button" class="gbtn" data-act="import">Use this list</button>${rc.board&&rc.board.length?'<button type="button" class="lnk" data-act="clearBoard">'+(DEMO_ON?'Back to sample data':'Clear the list')+'</button>':''}</div>
  <div class="hint">For Rugs.fun if there's no API. Vega fills in automatically once its API is connected.</div>
+ ${SV?memBox():''}
  <h2>Admins</h2>
  <div class="list">${d.players.mods.map((m,i)=>`<div class="glz li"><div class="agr"><b>@${esc(m.kick)}</b><small>${m.role==='Owner'?'Can change everything':'Can run giveaways and mark payouts'}</small></div>${m.role==='Owner'&&i===0?'<span class="apill paid">Owner</span>':`<select data-k="players.mods.${i}.role" style="width:auto"><option ${m.role==='Mod'?'selected':''}>Mod</option><option ${m.role==='Owner'?'selected':''}>Owner</option></select><button type="button" class="ax" data-act="delMod" data-i="${i}" aria-label="Remove @${esc(m.kick)}">×</button>`}</div>`).join('')}</div>
  <div class="arow" style="margin-top:8px"><input type="text" id="admMod" placeholder="Kick username" style="max-width:240px"><button type="button" class="gbtn" data-act="addMod">Add mod</button></div>`}
@@ -2223,8 +2237,8 @@ function vSite(){const s='site';return `<div class="hd"><h1>Site</h1></div>
  <h2>Daily Kick giveaway</h2>
  ${tgl('Live giveaways','Off hides them everywhere on the site. On: you run keyword giveaways from Admin > Giveaway and linked viewers enter in your Kick chat.','site.giveaway.on',1)}
  <h2>Rugs.fun strategy section</h2>
- ${tgl('Show strategy section','Sits under the Rugs.fun leaderboard.','site.strategy.on')}
- ${fld('Video link','site.strategy.video',{type:'url',ph:'https://… (.mp4, YouTube or Kick clip)',hint:'Paste a link to the clip. MP4 and YouTube play on the page; other links open in a new tab.'})}
+ ${tgl('Show strategy section','Sits on the Rugs.fun homepage, under the hero. The video autoplays muted.','site.strategy.on')}
+ ${fld('Video link','site.strategy.video',{type:'url',ph:'https://… (.mp4, YouTube or Kick clip)',hint:'YouTube and .mp4 links play on the page. For a Kick clip or a video on your phone, use the buttons below.'})}${SV?stTools():''}
  ${fld('Heading','site.strategy.title')}${fld('First paragraph','site.strategy.p1',{type:'area'})}${fld('Second paragraph','site.strategy.p2',{type:'area'})}${fld('Example','site.strategy.ex',{type:'area'})}`}
 
 function vHistory(){return `<div class="hd"><h1>History</h1></div>
@@ -2496,8 +2510,38 @@ const _lk0=renderLk;renderLk=function(){if(!SV)return _lk0();const B=$('#lkB'),c
  if(!ME.kick&&ME.signIn===false){B.innerHTML=`<p class="lk-p">Kick sign-in opens soon. Alex is finishing the setup, so check back in a little while.</p><button type="button" class="btn kick lk-b" id="lkGo" disabled style="opacity:.55;cursor:not-allowed"><span class="kk">K</span>Kick sign-in coming soon</button>`;return}
  if(!ME.kick){B.innerHTML=`<p class="lk-p">Sign in with Kick so the site knows who you are in Alex's chat. Anyone watching can win.</p>${LKERR?`<p class="lk-p" style="color:#ff8a7a">${esc(LKERR)}</p>`:''}${gRulesBox()}<button type="button" class="btn kick lk-b" id="lkGo"><span class="kk">K</span>Sign in with Kick</button>`;
   $('#lkGo').onclick=e=>{if(!gAgreed())return;LKERR='';const b=e.currentTarget;b.disabled=true;b.innerHTML='<span class="spin"></span>Opening Kick';location.href='/auth/kick?next='+encodeURIComponent('/?lk=1'+(location.hash||''))};return}
- B.innerHTML=`<div class="lk-card"><span class="ra">✓</span><div><b>@${esc(ME.kick)}</b><small>Signed in with Kick</small></div></div><p class="lk-p" style="margin-top:12px">${chatLine()}</p><a class="btn kick lk-b" href="${esc(kickUrl())}" target="_blank" rel="noopener"><span class="kk">K</span>Open Alex's stream</a><button type="button" class="lk-l" id="lkGo">Done</button><a class="lk-l" href="/auth/logout?next=/" style="display:block;text-align:center">Sign out</a>`;
- $('#lkGo').onclick=closeLk};
+ B.innerHTML=`<div class="lk-card"><span class="ra">✓</span><div><b>@${esc(ME.kick)}</b><small>Signed in with Kick</small></div></div><p class="lk-p" style="margin-top:12px">${chatLine()}</p><a class="btn kick lk-b" href="${esc(kickUrl())}" target="_blank" rel="noopener"><span class="kk">K</span>Open Alex's stream</a>${namesForm()}<button type="button" class="lk-l" id="lkGo">Done</button><a class="lk-l" href="/auth/logout?next=/" style="display:block;text-align:center">Sign out</a>`;
+ $('#lkGo').onclick=closeLk;bindNames()};
+/* strategy video tools (admin): Kick clip link or upload, both stored on the server */
+function stTools(){const v=String(A.draft.site.strategy.video||'');const kind=/^\/media\/kick\//.test(v)?'Kick clip saved on the server':/^\/media\/up\//.test(v)?'Uploaded video saved on the server':'';
+ return `<div class="glz card" style="margin:6px 0 14px"><b style="display:block;margin-bottom:6px">Kick clip</b><div class="arow" style="gap:8px;flex-wrap:wrap"><input type="url" id="stKick" placeholder="https://kick.com/alexx/clips/clip_…" style="flex:1;min-width:200px" autocapitalize="off" spellcheck="false"><button type="button" class="pbtn" data-st="kick">Use clip</button></div>
+ <div class="hint">Paste the clip's share link. The server saves a copy so it plays fast for everyone.</div>
+ <b style="display:block;margin:12px 0 6px">Or upload a video</b><div class="arow" style="gap:8px;flex-wrap:wrap"><label class="gbtn" style="cursor:pointer">Choose video<input type="file" id="stUp" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" hidden></label><span class="hint" style="margin:0">MP4 or MOV, up to 95 MB</span></div>
+ <div class="hint" id="stMsg" style="margin-top:8px;${kind?'color:#7FD6A8':''}">${kind?'✓ '+kind+'. Publish to put it live.':''}</div>${/^\/media\/.+\.(mp4|mov|webm|m4v)$/i.test(v)?`<video src="${esc(v)}" muted playsinline controls style="width:100%;max-height:220px;margin-top:8px;border-radius:12px;background:#000"></video>`:''}</div>`}
+function stSet(url,msg){A.draft.site.strategy.video=url;A.draft.site.strategy.on=true;saveDraft();render();const m=$('#stMsg');if(m){m.style.color='#7FD6A8';m.textContent='✓ '+msg+' Publish to put it live.'}toastA(msg)}
+function stMsg(t,bad){const m=$('#stMsg');if(m){m.style.color=bad?'#F29B9B':'';m.textContent=t}}
+document.addEventListener('click',async e=>{const b=e.target.closest('#adm [data-st=kick]');if(!b)return;const u=($('#stKick').value||'').trim();
+ if(!/clip_/.test(u)){stMsg('Paste a Kick clip link (it has clip_ in it).',1);return}
+ b.disabled=true;b.innerHTML='<span class="spin"></span>Saving clip';stMsg('Getting the clip from Kick. This can take up to a minute…');
+ try{const j=await svFetch('/api/video/kick',{method:'POST',body:{url:u}});stSet(j.url,'Kick clip saved.')}catch(er){b.disabled=false;b.textContent='Use clip';stMsg(er.message,1)}});
+document.addEventListener('change',e=>{if(e.target.id!=='stUp')return;const f=e.target.files&&e.target.files[0];if(!f)return;
+ const ty=f.type||(/\.mov$/i.test(f.name)?'video/quicktime':/\.webm$/i.test(f.name)?'video/webm':'video/mp4');
+ if(f.size>95*1024*1024){stMsg('That video is over 95 MB. Trim it and try again.',1);return}
+ const x=new XMLHttpRequest();x.open('POST','/api/video/upload');x.setRequestHeader('X-UCA','1');x.setRequestHeader('Content-Type',ty);x.withCredentials=true;
+ x.upload.onprogress=ev=>{if(ev.lengthComputable)stMsg('Uploading… '+Math.round(ev.loaded/ev.total*100)+'%')};
+ x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(er){}if(x.status===200&&j.url)stSet(j.url,'Video uploaded.');else stMsg(j.error||'Upload failed ('+x.status+'). Try again.',1)};
+ x.onerror=()=>stMsg('Upload failed. Check your connection and try again.',1);stMsg('Uploading… 0%');x.send(f)});
+/* saved casino usernames (for tips) */
+function namesForm(){const n=ME.names||{vega:'',rugs:''};
+ return `<div class="lk-names"><p class="lk-p" style="margin:14px 0 6px"><b>Where should Alex send prizes?</b> Optional. Saved straight away, change it anytime.</p>
+ <label class="lk-f"><span>Vega username</span><input id="nmV" value="${esc(n.vega)}" placeholder="Your Vega username" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+ <label class="lk-f"><span>Rugs.fun username</span><input id="nmR" value="${esc(n.rugs)}" placeholder="Your Rugs.fun username" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+ <button type="button" class="btn pri lk-b" id="nmSave" style="margin-top:10px">Save usernames</button><p class="lk-p" id="nmMsg" style="margin-top:6px"></p></div>`}
+function bindNames(){const b=$('#nmSave');if(!b)return;b.onclick=async()=>{const v=$('#nmV').value.trim(),r=$('#nmR').value.trim(),msg=$('#nmMsg');
+ for(const [x,l] of [[v,'Vega'],[r,'Rugs.fun']])if(x&&!/^@?[\w.\-]{3,32}$/.test(x)){msg.style.color='#ff8a7a';msg.textContent=l+' username: 3 to 32 letters, numbers, dots, dashes or underscores.';return}
+ b.disabled=true;b.innerHTML='<span class="spin"></span>Saving';
+ try{const j=await svFetch('/api/me/names',{method:'POST',body:{vega:v,rugs:r}});ME.names=j.names;msg.style.color='#7FD6A8';msg.textContent='✓ Saved';renderMe(race)}
+ catch(er){msg.style.color='#ff8a7a';msg.textContent=er.message}b.disabled=false;b.textContent='Save usernames'}}
 function kickUrl(){try{return (CFG.site.socials&&CFG.site.socials.kick)||'https://kick.com/alexx'}catch(e){return 'https://kick.com/alexx'}}
 function chatLine(){const c=ME.chat||{},need=c.need||10;
  if(c.ready)return '✓ You\'ve been chatting 10+ minutes. Your giveaway entries count this stream.';
@@ -2506,7 +2550,10 @@ function chatLine(){const c=ME.chat||{},need=c.need||10;
 // linked players see their real rank (Vega names are masked the same way the server masks them)
 function svBtns(){$$('.lkOpen').forEach(b=>{if(b.closest('#kCi,#meCard,#lk'))return;if(!b.dataset.def)b.dataset.def=b.innerHTML;
  b.innerHTML=!ME.kick?b.dataset.def:`<span class="kk">K</span>@${esc(ME.kick)}${ME.chat&&ME.chat.ready?' · ready':''}`})}
-const _rm1=renderMe;renderMe=function(r){_rm1(r);if(!SV)return;svBtns()};
+const _rm1=renderMe;renderMe=function(r){_rm1(r);if(!SV)return;svBtns();const el=$('#meCard');if(!el||!ME.kick)return;
+ const nm=(ME.names||{})[r];if(!nm){el.insertAdjacentHTML('beforeend',`<button type="button" class="lk-l lkOpen" style="align-self:flex-start;padding:0;margin-top:2px">Add your ${r==='vega'?'Vega':'Rugs.fun'} username</button>`);el.querySelectorAll('.lkOpen').forEach(b=>b.onclick=openLk);return}
+ const all=D[r].top.concat(D[r].rows).filter(p=>p[0]!=='—'),i=all.findIndex(p=>p[0]===maskName(nm));
+ el.innerHTML=`<div style="display:flex;align-items:center;gap:10px"><div class="av">${esc(ME.kick[0].toUpperCase())}</div><div style="flex:1;min-width:0"><b style="font-size:14px">@${esc(ME.kick)}</b><div style="font-size:12px;color:var(--mute)">${i<0?esc(nm)+' · not on the board yet':'This is you · #'+(i+1)+' in the '+(r==='vega'?'Vega':'Rugs.fun')+' race'}</div></div>${i<0?'':`<b class="mono" style="font-size:13px">${fmt(all[i][1],r)}</b>`}</div>${i<0?`<div style="font-size:12px;color:var(--mute)">Your spot shows after your first ${r==='vega'?'wager':'round'} under code ${esc(D[r].code)}.</div>`:`<div style="font-size:12px;color:var(--mute)">${i?fmt(all[i-1][1]-all[i][1],r)+' to pass #'+i:'You are leading the race'}</div>`}`};
 if(SV){(async()=>{
  try{sessionStorage.removeItem('uca_admin')}catch(e){}
  A.sync='db';await svMe();await svPull();await svLive();svHist();
@@ -2558,6 +2605,19 @@ async function gvLoad(force){try{const j=await svFetch('/api/giveaway');GVskew=(
 const gNow=()=>Date.now()+GVskew;
 const gLeftA=t=>{const s=Math.max(0,Math.ceil((Date.parse(t)-gNow())/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 const gWhen=t=>new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+function gNames(k){const n=(GV&&GV.names||{})[String(k).toLowerCase()];if(!n||(!n.vega&&!n.rugs))return '<small style="display:block;font-weight:400;color:#E8B93A;font-size:11px">No username saved · ask in chat</small>';
+ return ['vega','rugs'].filter(r=>n[r]).map(r=>`<small style="display:block;font-weight:400;font-size:11.5px">${r==='vega'?'Vega':'Rugs'}: <span class="mono">${esc(n[r])}</span> <button type="button" class="lnk" data-copy="${esc(n[r])}" style="font-size:11px">copy</button></small>`).join('')}
+document.addEventListener('click',e=>{const b=e.target.closest('#adm [data-copy]');if(!b)return;try{navigator.clipboard.writeText(b.dataset.copy)}catch(er){}toastA('Copied '+b.dataset.copy)});
+function memBox(){if(A.mem===undefined){A.mem=null;svFetch('/api/members').then(j=>{A.mem=j;if(A.open&&A.tab==='players')render()}).catch(()=>{A.mem={list:[],total:0,err:1};if(A.open&&A.tab==='players')render()})}
+ const m=A.mem;if(!m)return '<h2>Saved usernames</h2><div class="hint">Loading…</div>';
+ const q=(A.memQ||'').toLowerCase(),list=m.list.filter(x=>!q||[x.kick,x.vega,x.rugs].some(v=>String(v).toLowerCase().includes(q)));
+ return `<h2>Saved usernames</h2><div class="hint" style="margin-bottom:8px">${m.total} viewers signed in with Kick. Names are saved without approval, one Kick account per casino name. If someone saved a name that isn't theirs, tap Free.</div>
+ <div class="arow" style="gap:8px;margin-bottom:8px"><input type="search" id="memQ" placeholder="Search Kick or casino name" value="${esc(A.memQ||'')}" style="flex:1"><button type="button" class="gbtn" data-mem="reload">Refresh</button></div>
+ <div class="list">${list.length?list.slice(0,60).map(x=>`<div class="glz li"><div class="agr"><b>@${esc(x.kick)}</b><small>${x.vega?'Vega: <span class="mono">'+esc(x.vega)+'</span> <button type="button" class="lnk" data-mem="free" data-k="${esc(x.kick)}" data-r="vega">Free</button>':''}${x.vega&&x.rugs?' · ':''}${x.rugs?'Rugs: <span class="mono">'+esc(x.rugs)+'</span> <button type="button" class="lnk" data-mem="free" data-k="${esc(x.kick)}" data-r="rugs">Free</button>':''}</small></div></div>`).join(''):'<div class="hint">No saved usernames yet.</div>'}</div>`}
+document.addEventListener('click',async e=>{const b=e.target.closest('#adm [data-mem]');if(!b)return;
+ if(b.dataset.mem==='reload'){A.mem=undefined;render();return}
+ if(b.dataset.mem==='free'){try{A.mem=await svFetch('/api/members',{method:'POST',body:{kick:b.dataset.k,race:b.dataset.r}});render();toastA('Freed. They can save it again.')}catch(er){toastA(er.message)}}});
+document.addEventListener('input',e=>{if(e.target.id!=='memQ')return;A.memQ=e.target.value;clearTimeout(A.memT);A.memT=setTimeout(()=>{render();const i=$('#memQ');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},350)});
 function vGive(){if(!GV){gvLoad(1);return '<div class="hd"><h1>Giveaway</h1></div><div class="hint">Loading…</div>'}
  const c=GV.cur,run=c&&!['done','cancelled'].includes(c.status),bot=GV.bot||{};
  const botCard=`<div class="glz card" style="margin-bottom:14px"><div class="arow sp" style="flex-wrap:wrap;gap:10px"><div><b style="display:block">Chat bot</b><small style="color:var(--mut)">${bot.connected?'Posting as @'+esc(bot.as)+' in your Kick chat':'Not connected. Giveaways still work, but nothing is posted in chat.'}</small>${bot.error?`<div class="hint" style="color:#F29B9B;margin-top:6px">${esc(bot.error)}</div>`:''}</div>${bot.connected?'<button type="button" class="gbtn" data-act="gBotOff">Disconnect</button>':'<a class="pbtn" href="/auth/kick/bot" style="text-decoration:none">Connect chat bot</a>'}</div><div class="hint" style="margin-top:8px">Sign in with the Kick account that should post (your own, or a bot account). It needs chat permission.</div></div>`;
@@ -2573,7 +2633,7 @@ function vGive(){if(!GV){gvLoad(1);return '<div class="hd"><h1>Giveaway</h1></di
  const hist=(GV.hist||[]).filter(h=>h.winners.length||h.entries.length);
  return `<div class="hd"><h1>Giveaway</h1><button type="button" class="gbtn" data-act="gRefresh">Refresh</button></div>${botCard}${form}
  <h2>Winners to pay</h2><div class="list">${hist.length?hist.map(h=>`<div class="glz li" style="display:block"><div class="agr"><b>${esc(h.prize)} · ${esc(h.keyword)}</b><small>${gWhen(h.openedAt)} · ${h.entries.length} ${h.entries.length===1?'entry':'entries'}${h.status==='cancelled'?' · cancelled':''}${h.forfeit.length?' · '+h.forfeit.length+' no-show':''}</small></div>
-  ${h.winners.length?h.winners.map((w,i)=>`<div class="arow" style="gap:8px;flex-wrap:wrap;margin-top:10px"><b style="min-width:110px">@${esc(w.kick)}${w.chat?`<small style="display:block;font-weight:400;color:var(--mut);font-size:11px">chatting since ${gWhen(w.chat)}</small>`:''}</b><input type="text" id="gTx-${h.id}-${i}" value="${esc(w.tx||'')}" placeholder="Transaction link or note" style="flex:1;min-width:150px" aria-label="Payment note"><button type="button" class="${w.paid?'gbtn':'pbtn'}" data-act="gPaid" data-id="${h.id}" data-k="${esc(w.kick)}" data-i="${i}" data-v="${w.paid?0:1}">${w.paid?'Unmark paid':'Mark paid'}</button></div>`).join(''):'<div class="hint" style="margin-top:6px">No winner.</div>'}</div>`).join(''):'<div class="hint">No giveaways yet.</div>'}</div>
+  ${h.winners.length?h.winners.map((w,i)=>`<div class="arow" style="gap:8px;flex-wrap:wrap;margin-top:10px"><b style="min-width:110px">@${esc(w.kick)}${gNames(w.kick)}${w.chat?`<small style="display:block;font-weight:400;color:var(--mut);font-size:11px">chatting since ${gWhen(w.chat)}</small>`:''}</b><input type="text" id="gTx-${h.id}-${i}" value="${esc(w.tx||'')}" placeholder="Transaction link or note" style="flex:1;min-width:150px" aria-label="Payment note"><button type="button" class="${w.paid?'gbtn':'pbtn'}" data-act="gPaid" data-id="${h.id}" data-k="${esc(w.kick)}" data-i="${i}" data-v="${w.paid?0:1}">${w.paid?'Unmark paid':'Mark paid'}</button></div>`).join(''):'<div class="hint" style="margin-top:6px">No winner.</div>'}</div>`).join(''):'<div class="hint">No giveaways yet.</div>'}</div>
  <h2>Recent chat entries</h2><div class="hint" style="margin-bottom:8px">Helps when someone says their entry didn't count.</div><div class="list">${(GV.log||[]).length?GV.log.slice(0,15).map(a=>`<div class="glz li"><div class="agr"><b>@${esc(a.kick)}</b><small>${esc(a.result)} · ${ago(a.at)}</small></div></div>`).join(''):'<div class="hint">None yet.</div>'}</div>`}
 
 // the pop-up Alex runs the giveaway from

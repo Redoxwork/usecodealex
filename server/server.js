@@ -18,6 +18,7 @@ const { Kick } = require('./lib/kick');
 const { make } = require('./lib/casinos/generic');
 const R = require('./lib/races');
 const { Rounds } = require('./lib/rounds');
+const { Media } = require('./lib/media');
 
 const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -39,6 +40,7 @@ if (DEV_LOGIN && /^https:/.test(SITE_URL)) {
 }
 
 const db = new Store(DATA);
+const media = new Media(path.join(path.dirname(DATA), 'media'), (...a) => log(...a));
 const kick = new Kick({
   clientId: process.env.KICK_CLIENT_ID,
   clientSecret: process.env.KICK_CLIENT_SECRET,
@@ -159,10 +161,21 @@ function roleOrOwner(kickName) {
   if (!pub()) return kickName.toLowerCase() === (process.env.OWNER_KICK || 'alexx').toLowerCase() ? 'Owner' : null;
   return roleOf(kickName);
 }
-// What visitors get: no player link list (it has Kick names in it).
+// What visitors get: no admin list, and every player name masked (Da***x), including
+// names Alex typed or imported by hand.
 function publicCfg(cfg) {
   const c = JSON.parse(JSON.stringify(cfg));
-  if (c.players) c.players = { autoApprove: !!c.players.autoApprove, mods: [], links: [] };
+  if (c.players) c.players = { autoApprove: false, mods: [], links: [] };
+  const mk = (n) => (n == null || n === '' || n === '—' ? n : R.mask(n));
+  for (const race of Object.keys(c.races || {})) {
+    const rc = c.races[race];
+    if (Array.isArray(rc.board)) rc.board = rc.board.map((x) => [mk(x[0]), x[1]]);
+    if (rc.adj) rc.adj = Object.fromEntries(Object.entries(rc.adj).map(([k, v]) => [mk(k), v]));
+    if (Array.isArray(rc.hidden)) rc.hidden = rc.hidden.map(mk);
+    if (rc.star && rc.star.name) rc.star.name = mk(rc.star.name);
+  }
+  for (const race of Object.keys(c.payouts || {})) for (const x of c.payouts[race] || []) for (const w of x.rows || []) w.nm = mk(w.nm);
+  for (const race of Object.keys(c.weekly || {})) for (const w of c.weekly[race] || []) w.nm = mk(w.nm);
   return c;
 }
 function savePub(cfg, by) {
@@ -380,6 +393,30 @@ function addMember(kickName) {
   if (!members[k]) { members[k] = { kick: kickName, at: new Date().toISOString() }; db.set('members', members); }
 }
 const isMember = (kickName) => !!members[String(kickName || '').toLowerCase()];
+// Casino usernames viewers save for tips. Saved instantly, no approval; each name belongs to one Kick account.
+const CASINO_NAME = /^[\w.\-]{3,32}$/;
+function namesOf(kickName) {
+  const m = members[String(kickName || '').toLowerCase()];
+  return { vega: (m && m.vega) || '', rugs: (m && m.rugs) || '' };
+}
+function saveNames(kickName, body) {
+  addMember(kickName);
+  const me = members[String(kickName).toLowerCase()];
+  const out = {};
+  for (const race of ['vega', 'rugs']) {
+    if (!(race in body)) continue;
+    const v = String(body[race] || '').trim().replace(/^@/, '');
+    if (v && !CASINO_NAME.test(v)) throw Object.assign(new Error((race === 'vega' ? 'Vega' : 'Rugs.fun') + ' username: 3 to 32 letters, numbers, dots, dashes or underscores.'), { code: 400 });
+    if (v) {
+      const taken = Object.values(members).find((m) => m !== me && String(m[race] || '').toLowerCase() === v.toLowerCase());
+      if (taken) throw Object.assign(new Error('That ' + (race === 'vega' ? 'Vega' : 'Rugs.fun') + ' username is already used. If it is yours, message Alex.'), { code: 409 });
+    }
+    out[race] = v;
+  }
+  Object.assign(me, out, { namesAt: new Date().toISOString() });
+  db.set('members', members);
+  return namesOf(kickName);
+}
 
 let chat = db.get('chat', null) || { stream: 0, first: {} }; // first chat time per viewer, this stream
 let chatDirty = false;
@@ -465,6 +502,17 @@ async function botSay(text) {
     throw e;
   }
 }
+// Saved Vega / Rugs.fun usernames for every giveaway winner, so Alex can tip without asking.
+function winnerNames() {
+  const a = give.admin();
+  const out = {};
+  for (const r of [a.cur, ...(a.hist || [])]) {
+    if (!r) continue;
+    for (const w of r.winners || []) out[w.kick.toLowerCase()] = namesOf(w.kick);
+    if (r.pend) out[r.pend.kick.toLowerCase()] = namesOf(r.pend.kick);
+  }
+  return out;
+}
 function botInfo() {
   const b = db.get('bot', null);
   return { connected: !!(b && b.access), as: b ? b.kick : null, error: live.errors.chat || null };
@@ -533,6 +581,10 @@ async function route(req, res) {
   const sess = getSession(req);
 
   if (p === '/webhooks/kick' && m === 'POST') return webhook(req, res);
+  if (p.startsWith('/media/') && (m === 'GET' || m === 'HEAD')) {
+    if (media.serve(req, res, decodeURIComponent(p.slice('/media/'.length)))) return;
+    return send(res, 404, 'Not found', 'text/plain; charset=utf-8', { 'Cache-Control': 'no-store' });
+  }
 
   // Mutating API calls must carry this header (blocks cross-site form posts).
   if (m !== 'GET' && m !== 'HEAD' && req.headers['x-uca'] !== '1') return json(res, 403, { error: 'Missing header' });
@@ -572,6 +624,17 @@ async function route(req, res) {
     return json(res, 200, { ok: true, rev });
   }
 
+  // Strategy video: upload a file, or turn a Kick clip link into a copy stored on this server.
+  if (p === '/api/video/upload' && m === 'POST') {
+    if (!(sess && roleOrOwner(sess.kick))) return json(res, 403, { error: 'Admins only' });
+    return json(res, 200, { ok: true, url: await media.upload(req) });
+  }
+  if (p === '/api/video/kick' && m === 'POST') {
+    if (!(sess && roleOrOwner(sess.kick))) return json(res, 403, { error: 'Admins only' });
+    const b = await readBody(req, 5_000);
+    return json(res, 200, { ok: true, url: await media.fetchClip(String(b.url || '')) });
+  }
+
   if (p === '/api/live') {
     const k = { ...live.kick };
     delete k.id;
@@ -584,7 +647,7 @@ async function route(req, res) {
 
   if (p.startsWith('/api/giveaway')) {
     if (!(sess && roleOrOwner(sess.kick))) return json(res, 403, { error: 'Admins only' });
-    if (p === '/api/giveaway' && m === 'GET') return json(res, 200, { ...give.admin(), log: giveLog.slice(0, 20), bot: botInfo(), live: !!live.kick.live, on: giveCfg().on });
+    if (p === '/api/giveaway' && m === 'GET') return json(res, 200, { ...give.admin(), names: winnerNames(), log: giveLog.slice(0, 20), bot: botInfo(), live: !!live.kick.live, on: giveCfg().on });
     if (p === '/api/giveaway/bot' && m === 'DELETE') { db.set('bot', null); return json(res, 200, { ok: true, bot: botInfo() }); }
     const b = await readBody(req, 20_000);
     if (m !== 'POST') return json(res, 404, { error: 'Not found' });
@@ -596,13 +659,32 @@ async function route(req, res) {
     else if (p === '/api/giveaway/cancel') give.cancel(sess.kick);
     else if (p === '/api/giveaway/paid') give.setPaid(String(b.id || ''), String(b.kick || ''), b.paid, b.tx);
     else return json(res, 404, { error: 'Not found' });
-    return json(res, 200, { ok: true, ...give.admin(), log: giveLog.slice(0, 20), bot: botInfo(), live: !!live.kick.live, on: giveCfg().on });
+    return json(res, 200, { ok: true, ...give.admin(), names: winnerNames(), log: giveLog.slice(0, 20), bot: botInfo(), live: !!live.kick.live, on: giveCfg().on });
   }
 
   if (p === '/api/me') {
     if (!sess) return json(res, 200, { kick: null, signIn: kick.configured || DEV_LOGIN });
     addMember(sess.kick); // signed in before members were tracked
-    return json(res, 200, { kick: sess.kick, role: roleOrOwner(sess.kick), chat: chatStatus(sess.kick), give: giveCfg().on ? give.publicInfo(sess.kick) : null });
+    return json(res, 200, { kick: sess.kick, role: roleOrOwner(sess.kick), chat: chatStatus(sess.kick), names: namesOf(sess.kick), give: giveCfg().on ? give.publicInfo(sess.kick) : null });
+  }
+  if (p === '/api/me/names' && m === 'POST') {
+    if (!sess) return json(res, 401, { error: 'Sign in with Kick first.' });
+    const b = await readBody(req, 5_000);
+    return json(res, 200, { ok: true, names: saveNames(sess.kick, b || {}) });
+  }
+  if (p === '/api/members') {
+    if (!(sess && roleOrOwner(sess.kick))) return json(res, 403, { error: 'Admins only' });
+    if (m === 'POST') {
+      // Free a casino username (e.g. someone saved a name that isn't theirs).
+      const b = await readBody(req, 5_000);
+      const mem = members[String(b.kick || '').toLowerCase()];
+      if (!mem || !['vega', 'rugs'].includes(b.race)) return json(res, 404, { error: 'Not found' });
+      log('[admin] @' + sess.kick + ' cleared ' + b.race + ' name of @' + mem.kick);
+      mem[b.race] = '';
+      db.set('members', members);
+    }
+    const list = Object.values(members).filter((x) => x.vega || x.rugs).sort((a, b) => String(b.namesAt || '').localeCompare(String(a.namesAt || '')));
+    return json(res, 200, { total: Object.keys(members).length, list: list.map((x) => ({ kick: x.kick, vega: x.vega || '', rugs: x.rugs || '', at: x.namesAt || x.at })) });
   }
 
   // ---- sign in with Kick ----
@@ -675,7 +757,7 @@ const server = http.createServer((req, res) => {
   });
 });
 server.headersTimeout = 20_000;
-server.requestTimeout = 30_000;
+server.requestTimeout = 10 * 60_000; // long enough for a video upload from a phone
 
 server.listen(PORT, HOST, () => {
   log(`UseCodeAlex running on ${HOST}:${PORT} (public URL ${SITE_URL})`);
