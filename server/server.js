@@ -41,7 +41,6 @@ if (DEV_LOGIN && /^https:/.test(SITE_URL)) {
 }
 
 const db = new Store(DATA);
-const media = new Media(path.join(path.dirname(DATA), 'media'), (...a) => log(...a));
 const kick = new Kick({
   clientId: process.env.KICK_CLIENT_ID,
   clientSecret: process.env.KICK_CLIENT_SECRET,
@@ -64,6 +63,7 @@ function loadEnv(file) {
   }
 }
 const log = (...a) => console.log(new Date().toISOString(), ...a);
+const media = new Media(path.join(path.dirname(DATA), 'media'), (...a) => log(...a));
 const b64u = (s) => Buffer.from(s).toString('base64url');
 const sign = (s) => crypto.createHmac('sha256', SECRET).update(s).digest('base64url');
 
@@ -191,6 +191,19 @@ function savePub(cfg, by) {
   }
   return rev;
 }
+
+// One-off fix: the old Discord invite expired. Swap it in the published settings so Alex doesn't have to.
+(function swapDiscord() {
+  const OLD = 'https://discord.gg/UC9ABjgP', NEW = 'https://discord.gg/U5HHBWGQwK';
+  const p = db.get('pub', null);
+  const so = p && p.cfg && p.cfg.site && p.cfg.site.socials;
+  if (so && so.dc === OLD) {
+    const cfg = JSON.parse(JSON.stringify(p.cfg));
+    cfg.site.socials.dc = NEW;
+    savePub(cfg, 'auto');
+    console.log(new Date().toISOString(), '[site] Discord link updated to ' + NEW);
+  }
+})();
 
 // ---------- live data (Kick + casinos) ----------
 const live = db.get('live', { boards: { vega: null, rugs: null }, totals: { vega: null, rugs: null }, kick: { ok: false, live: false }, at: 0, errors: {} });

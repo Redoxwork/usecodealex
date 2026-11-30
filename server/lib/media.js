@@ -15,6 +15,62 @@ const MAX_UPLOAD = 95 * 1024 * 1024; // Cloudflare's free plan stops uploads at 
 const MAX_CLIP = 150 * 1024 * 1024;
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 
+
+// ---- "fast start": move the MP4 index (moov) in front of the video data (mdat) ----
+// Phones (iPhones especially) won't start a video until they have the index. Phone recordings
+// usually put it at the end, so the video sits there instead of autoplaying. This only reorders
+// the file and fixes the chunk offsets; nothing is re-encoded.
+function atoms(buf, start, end) {
+  const out = [];
+  let o = start;
+  while (o + 8 <= end) {
+    let size = buf.readUInt32BE(o);
+    const type = buf.toString('latin1', o + 4, o + 8);
+    let hdr = 8;
+    if (size === 1) { size = Number(buf.readBigUInt64BE(o + 8)); hdr = 16; }
+    else if (size === 0) size = end - o;
+    if (size < hdr || o + size > end) break;
+    out.push({ type, o, size, hdr });
+    o += size;
+  }
+  return out;
+}
+const CONTAINERS = new Set(['moov', 'trak', 'mdia', 'minf', 'stbl', 'edts', 'dinf', 'mvex', 'udta']);
+function shiftOffsets(buf, start, end, by) {
+  for (const a of atoms(buf, start, end)) {
+    if (CONTAINERS.has(a.type)) shiftOffsets(buf, a.o + a.hdr, a.o + a.size, by);
+    else if (a.type === 'stco') {
+      const n = buf.readUInt32BE(a.o + 12);
+      for (let i = 0; i < n; i++) { const at = a.o + 16 + i * 4; const v = buf.readUInt32BE(at) + by; if (v > 0xffffffff) throw new Error('offset too large'); buf.writeUInt32BE(v, at); }
+    } else if (a.type === 'co64') {
+      const n = buf.readUInt32BE(a.o + 12);
+      for (let i = 0; i < n; i++) { const at = a.o + 16 + i * 8; buf.writeBigUInt64BE(buf.readBigUInt64BE(at) + BigInt(by), at); }
+    }
+  }
+}
+// Returns true if the file was rewritten.
+function fastStart(file) {
+  if (!/\.(mp4|m4v|mov)$/i.test(file)) return false;
+  const buf = fs.readFileSync(file);
+  const top = atoms(buf, 0, buf.length);
+  const moov = top.find((a) => a.type === 'moov');
+  const mdat = top.find((a) => a.type === 'mdat');
+  if (!moov || !mdat || moov.o < mdat.o) return false; // already fast start (or not an MP4 we understand)
+  const m = Buffer.from(buf.subarray(moov.o, moov.o + moov.size));
+  shiftOffsets(m, 8, m.length, moov.size);
+  const parts = [];
+  let placed = false;
+  for (const a of top) {
+    if (a.type === 'moov') continue;
+    if (!placed && a.type === 'mdat') { parts.push(m); placed = true; }
+    parts.push(buf.subarray(a.o, a.o + a.size));
+  }
+  const tmp = file + '.fs-tmp';
+  fs.writeFileSync(tmp, Buffer.concat(parts));
+  fs.renameSync(tmp, file);
+  return true;
+}
+
 class Media {
   constructor(dir, log) {
     this.dir = dir;
@@ -22,6 +78,11 @@ class Media {
     fs.mkdirSync(path.join(dir, 'up'), { recursive: true });
     fs.mkdirSync(path.join(dir, 'kick'), { recursive: true });
     this.busy = null;
+    // Fix videos uploaded before fast start existed.
+    for (const f of fs.readdirSync(path.join(dir, 'up'))) {
+      try { if (fastStart(path.join(dir, 'up', f))) log('[media] fixed ' + f + ' so it starts playing right away'); }
+      catch (e) { log('[media] fast start skipped for ' + f + ': ' + e.message); }
+    }
   }
 
   // ---- serving (with Range support: iPhones won't play video without it) ----
@@ -80,6 +141,8 @@ class Media {
         if (failed) return;
         if (size < 1000) return fail(Object.assign(new Error('The upload was empty. Try again.'), { code: 400 }));
         fs.renameSync(tmp, path.join(this.dir, 'up', name));
+        try { if (fastStart(path.join(this.dir, 'up', name))) this.log('[media] moved video index to the front so it plays right away'); }
+        catch (e) { this.log('[media] fast start skipped: ' + e.message); }
         this._prune('up', name);
         this.log('[media] uploaded ' + name + ' (' + Math.round(size / 1024) + ' KB)');
         ok('/media/up/' + name);
@@ -218,4 +281,4 @@ class Media {
   }
 }
 
-module.exports = { Media };
+module.exports = { Media, fastStart };
