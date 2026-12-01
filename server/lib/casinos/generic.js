@@ -37,14 +37,16 @@ function make(prefix) {
         .replace('{end}', encodeURIComponent(new Date(end).toISOString()))
         .replace('{start_ms}', String(start))
         .replace('{end_ms}', String(end));
-      const headers = { Accept: 'application/json' };
+      // Some casino APIs sit behind Cloudflare, which turns away requests that don't look like a browser.
+      const headers = { Accept: 'application/json', 'User-Agent': env('USER_AGENT', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36') };
       const key = env('API_KEY');
       if (key) {
         const h = env('API_HEADER', 'Authorization');
         headers[h] = h.toLowerCase() === 'authorization' ? `Bearer ${key}` : key;
       }
       const r = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) });
-      if (!r.ok) throw new Error(`${prefix} API ${r.status}: ${(await r.text()).slice(0, 200)}`);
+      if (r.status === 429) throw new Error(`${prefix} API is rate limiting us (429). The board keeps its last numbers and tries again next round.`);
+      if (!r.ok) throw new Error(`${prefix} API ${r.status}: ${(await r.text()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 200)}`);
       const j = await r.json();
       const list = pick(j, env('LIST_PATH', ''));
       if (!Array.isArray(list)) throw new Error(`${prefix} API: no list at "${env('LIST_PATH', '(root)')}"`);
