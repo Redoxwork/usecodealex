@@ -63,6 +63,12 @@ function make(store, log = () => {}) {
       return { rows, total: rows.reduce((s, r) => s + r[1], 0) };
     },
 
+    // Called when a race's start date arrives: everyone starts from the XP they have at that moment.
+    startNow() {
+      store.set('rugsXp', null);
+      log('[rugs] race start: baseline will be taken now');
+    },
+
     // Called when a race closes: the next race starts from the last numbers we saw,
     // so nothing played between the final pull and the next one is lost.
     // (Changing the end date in the admin does NOT reset the race.)

@@ -1933,8 +1933,8 @@ function renderWinners(r){const h=histFor(r),d=D[r];if(wSel>=h.length)wSel=0;con
 const end=Date.now()+((18*24+3)*3600+41*60+9)*1000;const prev={};
 function rugEnd(){let e=new Date(2026,10,1,23,59,59).getTime();while(e<=Date.now())e+=14*864e5;return e}
 function wkEnd(){const n=new Date(),e=new Date(n.getFullYear(),n.getMonth(),n.getDate()+((7-n.getDay())%7),23,59,59);return e.getTime()}
-function cd(){const s=Math.max(0,(endFor(race)-Date.now())/1000),p=n=>String(Math.floor(n)).padStart(2,'0');const v={d:p(s/86400),h:p(s%86400/3600),m:p(s%3600/60),s:p(s%60)};
- $$('#cds b').forEach(b=>{const u=b.dataset.u;if(prev[u]!==v[u]){b.textContent=v[u];if(prev[u]!=null&&!reduce){b.classList.remove('flip');void b.offsetWidth;b.classList.add('flip')}}});Object.assign(prev,v);$$('.cdShort').forEach(e=>e.textContent=v.d+'d '+v.h+'h');$('#cdS').textContent=`${v.d}d ${v.h}h ${v.m}m`;
+function cd(){const pre=preRace(race),s=Math.max(0,((pre?startFor(race):endFor(race))-Date.now())/1000),p=n=>String(Math.floor(n)).padStart(2,'0');const v={d:p(s/86400),h:p(s%86400/3600),m:p(s%3600/60),s:p(s%60)};
+ $$('#cds b').forEach(b=>{const u=b.dataset.u;if(prev[u]!==v[u]){b.textContent=v[u];if(prev[u]!=null&&!reduce){b.classList.remove('flip');void b.offsetWidth;b.classList.add('flip')}}});Object.assign(prev,v);$$('.cdShort').forEach(e=>{e.textContent=v.d+'d '+v.h+'h';const l=e.previousElementSibling;if(l)l.textContent=pre?'Starts in':'Ends in'});const nl=$('.nh-left');if(nl){const t=pre?'until the race starts':(race==='vega'?'left in the race':'left in this race');if(nl.textContent!==t)nl.textContent=t}if(cd.pre!==pre){const was=cd.pre;cd.pre=pre;if(was===true&&typeof applyQuiet==='function'&&typeof CFG!=='undefined')setTimeout(()=>applyQuiet(CFG),1500)}$('#cdS').textContent=`${v.d}d ${v.h}h ${v.m}m`;
  const nw=new Date();const dd=(8-nw.getUTCDay())%7||7;const nx=Date.UTC(nw.getUTCFullYear(),nw.getUTCMonth(),nw.getUTCDate()+dd);const r=Math.max(0,(nx-nw)/1000);$('#rs').textContent=Math.floor(r/86400)+'d '+p(r%86400/3600)+'h '+p(r%3600/60)+'m';const nr=$('#nhRs');if(nr)nr.textContent=$('#rs').textContent}
 setInterval(cd,1000);
 
@@ -2061,7 +2061,7 @@ function defCfg(){
  ['vega','rugs'].forEach(r=>{if(!DEMO_ON){hist[r]=[];week[r]=[];return}const h=histFor(r);hist[r]=JSON.parse(JSON.stringify(h)).map(x=>({m:x.m,rows:x.rows.map(w=>({nm:w.nm,w:w.w,p:w.p,paid:!!w.paid,tx:w.paid?(r==='rugs'?'5Hq…sample':'Paid to Vega account'):'',at:''}))}));week[r]=JSON.parse(JSON.stringify(D[r].week));delete D[r].hist;delete D[r].week});
  const race=(r,o)=>Object.assign({pool:D0[r].pool,prizes:D0[r].prizes.slice(),code:D0[r].code,ref:D0[r].ref,headline:DEF_HEAD[r],total:D0[r].total,miles:D0[r].miles.map(m=>m.slice()),board:null,hidden:[],adj:{},star:{auto:true,name:D0[r].sotd[0],val:String(D0[r].sotd[1])}},o);
  return {v:1,
-  races:{vega:race('vega',{period:'Monthly',end:new Date(end).toISOString(),promo:DEF_PROMO}),rugs:race('rugs',{period:'Every 2 weeks',end:new Date(rugEnd()).toISOString(),promo:''})},
+  races:{vega:race('vega',{period:'Monthly',start:'',end:new Date(end).toISOString(),promo:DEF_PROMO}),rugs:race('rugs',{period:'Every 2 weeks',start:'',end:new Date(rugEnd()).toISOString(),promo:''})},
   site:{ageGate:true,maintenance:false,maintText:'We are updating the leaderboard. Back soon.',
    socials:{x:'https://x.com/Alexx_',kick:'https://kick.com/alexx',tg:'https://t.me/alexx6ix',dc:'https://discord.gg/U5HHBWGQwK'},
    kick:{live:false,title:KICK.title},
@@ -2078,6 +2078,8 @@ function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function lsSet(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}
 function loadPub(){const s=lsGet(KP+'pub');if(!s)return JSON.parse(JSON.stringify(CFG_DEF));try{return mergeCfg(CFG_DEF,JSON.parse(s))}catch(e){return JSON.parse(JSON.stringify(CFG_DEF))}}
 let CFG=loadPub();
+function startFor(r){const t=new Date(CFG.races[r].start||'').getTime();return isNaN(t)?0:t}
+const preRace=r=>startFor(r)>Date.now();
 function endFor(r){const t=new Date(CFG.races[r].end).getTime();return isNaN(t)?(r==='rugs'?rugEnd():end):t}
 function solTxt(n){return (+n).toFixed(2)+' SOL'}
 function boardFor(rc,r){const base=(Array.isArray(SVL.boards[r])?SVL.boards[r]:rc.board&&rc.board.length?rc.board:D0[r].top.concat(D0[r].rows)).map(p=>[String(p[0]),(+p[1]||0)+(+((rc.adj||{})[p[0]])||0)]).filter(p=>!(rc.hidden||[]).includes(p[0])).sort((a,b)=>b[1]-a[1]);while(base.length<3)base.push(['—',0]);return base}
@@ -2166,7 +2168,7 @@ function checks(c){const E=[],W=[];const go=(tab,r)=>({tab,r});
   if(pool>0&&sum>pool+1e-9)E.push([`${nm}: prizes add up to ${money(sum,r)}, more than the ${money(pool,r)} pool.`,go('races',r)]);
   else if(pool>0&&sum<pool-1e-9)W.push([`${nm}: ${money(pool-sum,r)} of the pool isn't given to any place.`,go('races',r)]);
   if(pz.some((x,i)=>i&&x>pz[i-1]))W.push([nm+': a lower place pays more than the place above it.',go('races',r)]);
-  const t=new Date(rc.end).getTime();if(isNaN(t))E.push([nm+': set a race end date.',go('races',r)]);else if(t<Date.now())E.push([nm+': the race end date is in the past.',go('races',r)]);
+  const t=new Date(rc.end).getTime(),st=new Date(rc.start||'').getTime();if(!isNaN(st)&&!isNaN(t)&&t<=st)E.push([nm+': the race must end after it starts.',go('races',r)]);if(!isNaN(st)&&st>Date.now())W.push([nm+': starts '+new Date(st).toLocaleString()+'. The board counts nothing until then.',go('races',r)]);if(isNaN(t))E.push([nm+': set a race end date.',go('races',r)]);else if(t<Date.now())E.push([nm+': the race end date is in the past.',go('races',r)]);
   if(!String(rc.code).trim())E.push([nm+': the casino code is empty.',go('races',r)]);
   if(!/^https:\/\/\S+\.\S+/.test(rc.ref))E.push([nm+': the sign-up link must start with https://',go('races',r)]);
   if(!String(rc.headline).trim())W.push([nm+': the hero headline is empty.',go('races',r)]);
@@ -2213,7 +2215,7 @@ function vHome(){const d=A.draft,c=checks(d),nc=navCounts();
 function vRaces(){const r=A.r,k='races.'+r,rc=A.draft.races[r],sym=r==='vega'?'$':'SOL';const sum=rc.prizes.reduce((a,b)=>a+(+b||0),0),pool=+rc.pool||0;
  const sc=sum>pool+1e-9?'bad':sum<pool-1e-9?'warn':'ok';
  return `<div class="hd"><h1>Races</h1>${seg()}</div>
- <div class="agrid">${fld('Prize pool ('+sym+')',k+'.pool',{type:'number'})}<label class="f"><span class="lb">Repeats</span><select data-k="${k}.period">${['Weekly','Every 2 weeks','Monthly'].map(p=>`<option ${rc.period===p?'selected':''}>${p}</option>`).join('')}</select></label>${fld('Race ends',k+'.end',{type:'datetime-local',hint:'Shown in your local time. The countdown on the site follows this.'})}</div>
+ <div class="agrid">${fld('Prize pool ('+sym+')',k+'.pool',{type:'number'})}<label class="f"><span class="lb">Repeats</span><select data-k="${k}.period">${['Weekly','Every 2 weeks','Monthly'].map(p=>`<option ${rc.period===p?'selected':''}>${p}</option>`).join('')}</select></label>${fld('Race starts',k+'.start',{type:'datetime-local',hint:'Optional. Before this the board counts nothing and shows a countdown to the start. Leave empty to count right away.'})}${fld('Race ends',k+'.end',{type:'datetime-local',hint:'Shown in your local time. The countdown on the site follows this.'})}</div>
  <div class="arow" style="gap:8px;flex-wrap:wrap;margin-top:12px"><button type="button" class="addb" data-act="finPrev">Preview race end</button><button type="button" class="addb" data-act="emptyPrev">Preview empty board</button></div>
  <h2>Prize split</h2>
  ${rc.prizes.map((p,i)=>`<div class="apl"><span class="n">#${i+1}</span><input type="number" data-t="n" step="any" inputmode="decimal" data-k="${k}.prizes.${i}" value="${esc(p)}" aria-label="Prize for place ${i+1}"><button type="button" class="ax" data-act="delPlace" data-i="${i}" aria-label="Remove place ${i+1}">×</button></div>`).join('')}
@@ -2403,7 +2405,7 @@ function boardEmpty(r){if(DEMO.empty)return true;const d=D[r],all=d.top.concat(d
 function raceOver(r){return Date.now()>=endFor(r)}
 function joinBtn(r){const d=D[r];return `<a class="btn pri" href="${esc(d.ref)}" target="_blank" rel="noopener">${r==='vega'?'Join Vega':'Join Rugs.fun'}</a>`}
 function emptyBoard(r){const d=D[r],v=r==='vega';$('#bH').textContent='Race for '+d.poolTxt;
- $('#pod').innerHTML=`<div class="glass emp"><div class="em-ic">${v?STAR_SVG:'<img src="'+SOLMK+'" alt="">'}</div><h3>${v?'The race just started':'Fresh race, nobody rugged yet'}</h3><p>No wagers on the board yet. Sign up with code <span class="em-code">${esc(d.code)}</span> and your first bet puts you at the top.</p><div class="em-b">${joinBtn(r)}<button type="button" class="btn gh lkOpen2">Sign in with Kick</button></div></div>`;
+ $('#pod').innerHTML=`<div class="glass emp"><div class="em-ic">${v?STAR_SVG:'<img src="'+SOLMK+'" alt="">'}</div>${preRace(r)?`<h3>The race starts ${new Date(startFor(r)).toLocaleString(undefined,{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}</h3><p>Nothing counts until then. Sign up with code <span class="em-code">${esc(d.code)}</span> now so your first bet after the start puts you on the board.</p>`:`<h3>${v?'The race just started':'Fresh race, nobody rugged yet'}</h3><p>No wagers on the board yet. Sign up with code <span class="em-code">${esc(d.code)}</span> and your first bet puts you at the top.</p>`}<div class="em-b">${joinBtn(r)}<button type="button" class="btn gh lkOpen2">Sign in with Kick</button></div></div>`;
  $('#rows').innerHTML='';const b=$('#pod .lkOpen2');if(b)b.onclick=openLk}
 function skelBoard(){
  $('#pod').innerHTML=[[2,96],[1,130],[3,78]].map(([n,h])=>`<div class="skp"><i class="sk a"></i><i class="sk n"></i><i class="sk v"></i><i class="sk s" style="height:${h}px"></i></div>`).join('');

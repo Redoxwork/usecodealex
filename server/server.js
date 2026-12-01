@@ -254,8 +254,20 @@ async function pollCasinoNow(race) {
   const rc = p.cfg.races[race];
   const end = Date.parse(rc.end);
   if (isNaN(end)) return null;
+  // Before the race's start date nothing counts: empty board, no calls to the casino.
+  const st = Date.parse(rc.start || '');
+  if (!isNaN(st) && Date.now() < st) {
+    full[race] = [];
+    db.set('fullBoards', full);
+    live.boards[race] = [];
+    live.totals[race] = 0;
+    delete live.errors[race];
+    saveLive();
+    return full[race];
+  }
   try {
-    const { rows, total } = await ad.fetchBoard({ start: R.startOf(end, rc.period), end: Math.min(Date.now(), end), raceEnd: end });
+    const winStart = Math.max(R.startOf(end, rc.period), isNaN(st) ? 0 : st);
+    const { rows, total } = await ad.fetchBoard({ start: winStart, end: Math.min(Date.now(), end), raceEnd: end });
     full[race] = rows.slice(0, 200).map((r) => [String(r[0]), Math.round(r[1] * 100) / 100]);
     db.set('fullBoards', full);
     live.boards[race] = full[race].map((r) => [R.mask(r[0]), r[1]]);
@@ -413,6 +425,18 @@ async function raceClock() {
   try {
     let changed = false;
     const cfg = JSON.parse(JSON.stringify(p.cfg));
+    // A race whose start date just arrived: begin from $0 right now (Rugs.fun takes its XP baseline here).
+    const started = db.get('raceStarted', {});
+    for (const race of ['vega', 'rugs']) {
+      const st = Date.parse(cfg.races[race].start || '');
+      if (isNaN(st) || Date.now() < st || started[race] === cfg.races[race].start) continue;
+      started[race] = cfg.races[race].start;
+      db.set('raceStarted', started);
+      if (CASINOS[race].startNow) CASINOS[race].startNow();
+      full[race] = []; live.boards[race] = CASINOS[race].configured ? [] : null; live.totals[race] = CASINOS[race].configured ? 0 : null;
+      log('[clock] ' + race + ' race started');
+      await pollCasino(race);
+    }
     for (const race of ['vega', 'rugs']) {
       const rc = cfg.races[race];
       let end = Date.parse(rc.end);
