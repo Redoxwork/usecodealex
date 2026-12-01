@@ -19,6 +19,24 @@
 // If the real API needs something this can't express (signing, paging, a POST body),
 // copy this file to vega.js / rugs.js and change fetchBoard(). Nothing else changes.
 
+const { execFile } = require('child_process');
+
+// Cloudflare's "Just a moment..." bot check stops Node's built-in fetch on some APIs (Vega) but lets
+// curl through. When that page shows up we switch this casino to curl. The key goes in through stdin
+// (curl -K -), so it never appears in the process list.
+function curlGet(url, headers) {
+  return new Promise((ok, bad) => {
+    const cfg = Object.entries(headers).map(([k, v]) => `header = "${String(k)}: ${String(v).replace(/["\\]/g, '')}"`).join('\n') + '\n';
+    const p = execFile('curl', ['-s', '-m', '20', '-K', '-', '-w', '\n%{http_code}', url], { maxBuffer: 20 * 1024 * 1024 }, (err, out) => {
+      if (err && !out) return bad(new Error('curl failed: ' + err.message));
+      const i = out.lastIndexOf('\n');
+      ok({ status: Number(out.slice(i + 1)) || 0, text: out.slice(0, i) });
+    });
+    p.stdin.end(cfg);
+  });
+}
+const isChallenge = (status, text) => status === 403 && /just a moment|cf-chl|challenge-platform|cloudflare/i.test(text);
+
 function pick(obj, path) {
   if (!path) return obj;
   return String(path).split('.').reduce((o, k) => (o == null ? o : o[k]), obj);
@@ -28,6 +46,7 @@ function make(prefix) {
   const env = (k, d) => process.env[`${prefix}_${k}`] || d;
   return {
     name: prefix.toLowerCase(),
+    useCurl: false,
     get configured() {
       return !!env('API_URL');
     },
@@ -44,10 +63,17 @@ function make(prefix) {
         const h = env('API_HEADER', 'Authorization');
         headers[h] = h.toLowerCase() === 'authorization' ? `Bearer ${key}` : key;
       }
-      const r = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) });
-      if (r.status === 429) throw new Error(`${prefix} API is rate limiting us (429). The board keeps its last numbers and tries again next round.`);
-      if (!r.ok) throw new Error(`${prefix} API ${r.status}: ${(await r.text()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 200)}`);
-      const j = await r.json();
+      let res;
+      if (!this.useCurl && env('USE_CURL', '') !== '1') {
+        const r = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) });
+        res = { status: r.status, text: await r.text() };
+        if (isChallenge(res.status, res.text)) { this.useCurl = true; res = null; }
+      }
+      if (!res) res = await curlGet(url, headers);
+      if (res.status === 429) throw new Error(`${prefix} API is rate limiting us (429). The board keeps its last numbers and tries again next round.`);
+      if (isChallenge(res.status, res.text)) throw new Error(`${prefix} API: Cloudflare bot check is blocking the server. Ask ${prefix === 'VEGA' ? 'Vega' : 'them'} to allow the server IP through Cloudflare.`);
+      if (res.status < 200 || res.status >= 300) throw new Error(`${prefix} API ${res.status}: ${res.text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 200)}`);
+      const j = JSON.parse(res.text);
       const list = pick(j, env('LIST_PATH', ''));
       if (!Array.isArray(list)) throw new Error(`${prefix} API: no list at "${env('LIST_PATH', '(root)')}"`);
       const nf = env('NAME_FIELD', 'username');
