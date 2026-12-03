@@ -644,11 +644,13 @@ const FILES = {
   '/': ['index.html', 'text/html; charset=utf-8', 'no-cache'],
   '/index.html': ['index.html', 'text/html; charset=utf-8', 'no-cache'],
   '/admin.html': ['admin.html', 'text/html; charset=utf-8', 'no-cache'],
+  '/overlay': ['overlay.html', 'text/html; charset=utf-8', 'no-cache'],
+  '/overlay.html': ['overlay.html', 'text/html; charset=utf-8', 'no-cache'],
   '/og.jpg': ['og.jpg', 'image/jpeg', 'public, max-age=86400'],
   '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png', 'public, max-age=86400'],
   '/favicon.ico': ['apple-touch-icon.png', 'image/png', 'public, max-age=86400'],
 };
-const ROBOTS = `User-agent: *\nAllow: /\nDisallow: /admin.html\nDisallow: /api/\nDisallow: /auth/\nSitemap: ${SITE_URL}/sitemap.xml\n`;
+const ROBOTS = `User-agent: *\nAllow: /\nDisallow: /admin.html\nDisallow: /overlay\nDisallow: /api/\nDisallow: /auth/\nSitemap: ${SITE_URL}/sitemap.xml\n`;
 const SITEMAP = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${SITE_URL}/</loc></url></urlset>\n`;
 const fileCache = new Map();
 function serveFile(res, urlPath) {
