@@ -661,6 +661,7 @@ const FILES = {
   '/admin.html': ['admin.html', 'text/html; charset=utf-8', 'no-cache'],
   '/overlay': ['overlay.html', 'text/html; charset=utf-8', 'no-cache'],
   '/overlay.html': ['overlay.html', 'text/html; charset=utf-8', 'no-cache'],
+  '/overlay-alex.webp': ['overlay-alex.webp', 'image/webp', 'public, max-age=3600'],
   '/og.jpg': ['og.jpg', 'image/jpeg', 'public, max-age=86400'],
   '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png', 'public, max-age=86400'],
   '/favicon.ico': ['apple-touch-icon.png', 'image/png', 'public, max-age=86400'],
