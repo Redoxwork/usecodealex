@@ -699,6 +699,9 @@ async function route(req, res) {
     return send(res, 404, 'Not found', 'text/plain; charset=utf-8', { 'Cache-Control': 'no-store' });
   }
 
+  // Public read-only feeds the stream overlay can load from any page (e.g. a local OBS file). No cookies are sent cross-site.
+  if (m === 'GET' && (p === '/api/live' || p === '/api/chat' || p === '/api/doc/site/pub')) res.setHeader('Access-Control-Allow-Origin', '*');
+
   // Mutating API calls must carry this header (blocks cross-site form posts).
   if (m !== 'GET' && m !== 'HEAD' && req.headers['x-uca'] !== '1') return json(res, 403, { error: 'Missing header' });
 

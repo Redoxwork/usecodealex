@@ -148,7 +148,12 @@ html.obs #bg{clip-path:path(evenodd,'M0 0H1920V1080H0Z M68 118H1338V813L1294 857
 // Live data when served from usecodealex.com (or ?live). ?obs = OBS browser source: see-through game window, no buttons.
 const Q = new URLSearchParams(location.search);
 const OBS = Q.has('obs');
-const LIVE = /(^|\.)usecodealex\.com$/.test(location.hostname) || Q.has('live');
+const ON_SITE = /(^|\.)usecodealex\.com$/.test(location.hostname);
+// Live on the site, from a local file in OBS (file://), or with ?live. The GitHub preview stays on sample data.
+const LIVE = ON_SITE || location.protocol === 'file:' || Q.has('live');
+const API = ON_SITE || /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '' : 'https://usecodealex.com';
+// Music comes from the Tuna OBS plugin's web server (Tools > Tuna > Web server, port 1608).
+const TUNA = Q.get('tuna') || 'http://127.0.0.1:1608/';
 if (OBS) document.documentElement.classList.add('obs');
 
 // Sample data for the GitHub preview (copied from the site when this page was made).
@@ -246,16 +251,16 @@ function buildRaceBar() {
   const half = (name, r, k, amt) => {
     const t = top(k)[0], l = left(r.end);
     return '<div><div class="h">' + esc(name) + ' · ' + esc(amt) + '</div><div class="s">' +
-      (t ? '<b>#1</b> ' + esc(t[0]) + ' ' + money(t[1]) : 'be the first on the board') + (l ? ' · ' + esc(l.toLowerCase()) + ' left' : '') + '</div></div>';
+      (t ? '<b>#1</b> ' + esc(t[0]) + ' ' + money(t[1]) : 'be the first on the board') + (l ? ' · ends ' + esc(l.toLowerCase()) : '') + '</div></div>';
   };
   const v = R().vega || {}, g = R().rugs || {};
-  $('mbar').innerHTML = '<div class="A" style="font-size:34px;color:#5b8cf0;line-height:1;white-space:nowrap">RACES<br><span style="color:#f2f2f2">LIVE</span></div><div class="rb2">' +
+  $('race').innerHTML = '<div class="A" style="font-size:30px;color:#5b8cf0;line-height:1.05;white-space:nowrap">RACES<br><span style="color:#f2f2f2">LIVE</span></div><div class="rb2">' +
     (v.pool ? half('VEGA', v, 'vega', money(v.pool)) : '') + (g.pool ? half('RUGS.FUN', g, 'rugs', sol(g.pool)) : '') + '</div>';
 }
 
 // ---------- giveaway card on the paper ----------
 function renderGive() {
-  const gv = $('gv'), g = (LV && LV.give) || {}, c = g.cur;
+  const gv = $('gv'), g = (LV && LV.give) || {}, on = !LIVE || (SITE().giveaway || {}).on !== false, c = on ? g.cur : null;
   let html = '';
   if (c) {
     const prize = c.prize ? esc(c.prize) : 'GIVEAWAY';
@@ -268,7 +273,7 @@ function renderGive() {
       html = '<div class="t1">GIVEAWAY · ' + prize + '</div><div class="t2">ROLLING…</div><div class="t3">' + (c.entries || 0) + ' entries</div>';
     }
   } else {
-    const w = (g.recent || [])[0];
+    const w = on && (g.recent || [])[0];
     if (w && Date.now() - Date.parse(w.at) < 90000) html = '<div class="t1">WINNER' + (w.prize ? ' · ' + esc(w.prize) : '') + '</div><div class="t2">' + esc(String(w.kick).toUpperCase()) + '</div><div class="t3">gg — congrats!</div>';
   }
   if (gv.dataset.h !== html) {
@@ -290,24 +295,86 @@ function addMsg(u, text, anim, color) {
   box.appendChild(d);
   while (box.children.length > 12) box.firstChild.remove();
 }
-const seen = new Set();
-async function getJSON(u) { const r = await fetch(u, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.json(); }
-async function pullChat(first) {
+const seen = new Set(), seenQ = [];
+function mark(id) { seen.add(id); seenQ.push(id); while (seenQ.length > 300) seen.delete(seenQ.shift()); }
+async function getJSON(u, ms) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms || 8000);
+  try { const r = await fetch(u, { cache: 'no-store', signal: ac.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); }
+  finally { clearTimeout(t); }
+}
+const busy = {};
+const once = (k, fn) => async (...a) => { if (busy[k]) return; busy[k] = 1; try { await fn(...a); } finally { busy[k] = 0; } };
+const pullChat = once('chat', async (first) => {
   try {
-    const d = await getJSON('/api/chat');
+    const d = await getJSON(API + '/api/chat', 5000);
     for (const m of d.msgs || []) {
-      if (seen.has(m.id)) continue;
-      seen.add(m.id);
+      if (!m || seen.has(m.id)) continue;
+      mark(m.id);
       addMsg(m.u, m.t, !first, m.c);
     }
-    if (first && !box.children.length) addMsg('ALEX', 'welcome in! use code ALEX on Vega 🔥', false);
   } catch (e) {}
+  if (first && !box.children.length) addMsg('ALEX', 'welcome in! use code ALEX on Vega 🔥', false);
+});
+const pullCfg = once('cfg', async () => { try { const d = await getJSON(API + '/api/doc/site/pub'); if (d.exists) CFG = JSON.parse(d.data.cfg); } catch (e) {} buildTicker(); if (LIVE) buildRaceBar(); });
+const pullLive = once('live', async () => { try { const d = await getJSON(API + '/api/live'); if (d && d.boards) LV = d; } catch (e) {} buildTicker(); renderGive(); if (LIVE) buildRaceBar(); });
+
+// ---------- music (Tuna) ----------
+// Shows the song while something plays; otherwise the race bar. Covers are checked before showing,
+// so a missing / broken / browser-icon cover never shows as "?" or a Chrome logo.
+const FALLBACK = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 70 70"><rect width="70" height="70" fill="#121214"/><path d="M28 18v26a8 8 0 1 0 4 7V28l16-4v14a8 8 0 1 0 4 7V14z" fill="#5b8cf0"/></svg>');
+const BAD_COVER = /chrome|favicon|\.ico(\?|$)|google\.com\/s2|gstatic\.com\/favicon|placeholder|default[-_]?(cover|art)/i;
+let song = null, coverKey = '', coverOk = {}, lastTick = 0;
+function setupMusic() {
+  $('mbar').innerHTML = '<div id="mus" style="display:none;flex:1;align-items:center;gap:22px;min-width:0">' +
+    '<img id="mcov" alt="" style="width:70px;height:70px;border:3px solid #f2f2f2;flex:none;display:block;object-fit:cover;background:#121214">' +
+    '<div style="min-width:0;max-width:600px"><div id="mti" class="A" style="font-size:46px;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>' +
+    '<div id="mar" style="font-size:30px;font-weight:700;color:#f2f2f2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.1"></div></div>' +
+    '<div style="flex:1;min-width:120px;height:8px;border-radius:4px;background:#3a3a3f;margin-left:12px"><div id="mpf" style="width:0;height:100%;border-radius:4px;background:#5b8cf0"></div></div>' +
+    '<div id="meq" class="eq" style="display:flex;align-items:flex-end;gap:5px;height:44px;margin-right:12px">' +
+    [18, 34, 26, 44, 30, 14, 38, 22].map((h, i) => '<span style="width:7px;height:' + h + 'px;background:' + (i % 2 ? '#5b8cf0' : '#f2f2f2') + ';animation-delay:-' + ((i * 0.37) % 0.9).toFixed(2) + 's;animation-duration:' + (0.6 + (i % 4) * 0.15).toFixed(2) + 's"></span>').join('') + '</div></div>' +
+    '<div id="race" style="display:flex;flex:1;align-items:center;gap:22px;min-width:0"></div>';
 }
-async function pullCfg() { try { const d = await getJSON('/api/doc/site/pub'); if (d.exists) CFG = JSON.parse(d.data.cfg); } catch (e) {} buildTicker(); if (LIVE) buildRaceBar(); }
-async function pullLive() { try { LV = await getJSON('/api/live'); } catch (e) {} buildTicker(); renderGive(); if (LIVE) buildRaceBar(); }
+function showCover(url, key) {
+  const img = $('mcov');
+  if (!url || BAD_COVER.test(url) || coverOk[url] === false) { img.src = FALLBACK; return; }
+  // Same file name can hold a new picture (Tuna saves to one file), so bust the cache per song.
+  const src = /^https?:/.test(url) && !/scdn\.co|ytimg|mzstatic|sndcdn|dzcdn/.test(url) ? url + (url.includes('?') ? '&' : '?') + 's=' + encodeURIComponent(key) : url;
+  if (coverOk[src]) { img.src = src; return; }
+  const t = new Image();
+  t.onload = () => { if (t.naturalWidth < 16) { coverOk[url] = false; img.src = FALLBACK; return; } coverOk[src] = true; if (coverKey === key) img.src = src; };
+  t.onerror = () => { coverOk[url] = false; if (coverKey === key) img.src = FALLBACK; };
+  t.src = src;
+  if (Object.keys(coverOk).length > 200) coverOk = {};
+}
+const pullMusic = once('music', async () => {
+  let d = null;
+  try { d = await getJSON(TUNA, 1500); } catch (e) {}
+  const title = d && String(d.title || '').trim();
+  const playing = !!(d && title && String(d.status || 'playing').toLowerCase() !== 'stopped');
+  $('mus').style.display = playing ? 'flex' : 'none';
+  $('race').style.display = playing ? 'none' : 'flex';
+  if (!playing) { song = null; return; }
+  const artists = Array.isArray(d.artists) ? d.artists.join(', ') : String(d.artists || d.artist || '');
+  const key = title + '|' + artists;
+  if ($('mti').textContent !== title.toUpperCase()) $('mti').textContent = title.toUpperCase();
+  if ($('mar').textContent !== artists) $('mar').textContent = artists;
+  if (key !== coverKey) { coverKey = key; showCover(String(d.cover_url || d.cover || ''), key); }
+  const paused = String(d.status || '').toLowerCase() === 'paused';
+  $('meq').style.visibility = paused ? 'hidden' : 'visible';
+  song = { dur: Number(d.duration) || 0, pos: Number(d.progress) || 0, at: Date.now(), paused };
+});
+function tickMusic() {
+  if (!song || !song.dur) { if ($('mpf')) $('mpf').style.width = '0'; return; }
+  const pos = Math.min(song.dur, song.pos + (song.paused ? 0 : Date.now() - song.at));
+  $('mpf').style.width = (pos / song.dur * 100).toFixed(2) + '%';
+}
 
 if (LIVE) {
+  setupMusic();
   buildRaceBar();
+  pullMusic();
+  setInterval(pullMusic, 1000);
+  setInterval(tickMusic, 250);
   pullCfg(); pullLive(); pullChat(true);
   setInterval(pullCfg, 60000);
   setInterval(pullLive, 15000);
