@@ -558,11 +558,26 @@ function giveCfg() {
 const devLinked = new Set();
 // Recent giveaway chat activity, so Alex can answer "why didn't my entry count?"
 const giveLog = [];
+// Last chat messages, for the stream overlay (/overlay). Public: it's the same as Kick's own chat.
+const chatBuf = [];
+function pushChat(ev, who) {
+  const idn = (ev.sender && ev.sender.identity) || {};
+  chatBuf.push({
+    id: String(ev.message_id || Date.now() + '-' + chatBuf.length),
+    u: who,
+    c: String(idn.username_color || '').slice(0, 9),
+    b: (idn.badges || []).map((x) => String(x.type || '')).filter(Boolean).slice(0, 4),
+    t: String(ev.content || '').slice(0, 400),
+    at: Date.now(),
+  });
+  if (chatBuf.length > 40) chatBuf.splice(0, chatBuf.length - 40);
+}
 function onChat(ev) {
   if (!ev || !ev.sender || ev.sender.is_anonymous) return;
   if (live.kick.id && ev.broadcaster && ev.broadcaster.user_id !== live.kick.id) return;
   const who = String(ev.sender.username || '');
   if (!who) return;
+  pushChat(ev, who);
   sawChat(who);
   if (!giveCfg().on) return;
   const res = give.onChat(who, ev.content);
@@ -740,6 +755,7 @@ async function route(req, res) {
     for (const [r, v] of Object.entries(live.star || {})) st[r] = v ? { ...v, nm: R.mask(v.nm) } : v;
     return json(res, 200, { boards: live.boards, totals: live.totals, kick: k, star: st, give: give.publicInfo(sess && sess.kick), at: live.at });
   }
+  if (p === '/api/chat' && m === 'GET') return json(res, 200, { msgs: chatBuf.slice(-25), live: !!live.kick.live });
   if (p === '/api/status') {
     if (!(sess && roleOrOwner(sess.kick))) return json(res, 403, { error: 'Admins only' });
     return json(res, 200, { rugsSource: CASINOS.rugs.kind || 'generic', tips: tipsState, members: Object.keys(members).length, chatMin: CHAT_MIN, errors: live.errors, at: live.at, kick: kick.configured, webhooks: kick.configured && process.env.KICK_WEBHOOKS !== 'off' && !live.errors.webhook && !!subsAt, vega: CASINOS.vega.configured, rugs: CASINOS.rugs.configured });
