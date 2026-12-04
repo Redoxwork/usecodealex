@@ -260,6 +260,7 @@ function buildRaceBar() {
 
 // ---------- giveaway card on the paper ----------
 function renderGive() {
+  if (typeof idle === 'function' && $('idle')) idle();
   const gv = $('gv'), g = (LV && LV.give) || {}, on = !LIVE || (SITE().giveaway || {}).on !== false, c = on ? g.cur : null;
   let html = '';
   if (c) {
@@ -294,6 +295,27 @@ function addMsg(u, text, anim, color) {
   d.innerHTML = '<span style="color:#1f4fae">' + esc(u) + ':</span> ' + body;
   box.appendChild(d);
   while (box.children.length > 12) box.firstChild.remove();
+  idle();
+}
+// When chat is quiet (start of stream), fill the top of the paper with how to join, so it's never empty.
+function idle() {
+  let el = $('idle');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'idle';
+    el.style.cssText = 'position:absolute;left:30px;right:30px;top:128px;z-index:1;color:#111;transition:opacity .4s';
+    box.parentNode.appendChild(el);
+  }
+  const v = R().vega || {}, g = R().rugs || {};
+  const rows = [];
+  if (v.code) rows.push(['1', 'use code <b style="color:#1f4fae">' + esc(String(v.code).toUpperCase()) + '</b> on Vega']);
+  if (g.code) rows.push([String(rows.length + 1), 'code <b style="color:#1f4fae">' + esc(g.code) + '</b> on Rugs.fun']);
+  rows.push([String(rows.length + 1), 'track your spot at <b style="color:#1f4fae">usecodealex.com</b>']);
+  rows.push([String(rows.length + 1), 'say hi in chat 👋']);
+  const html = '<div class="A" style="font-size:38px;color:#1f4fae;letter-spacing:2px">JOIN IN</div>' +
+    rows.map((r) => '<div style="display:flex;gap:14px;align-items:baseline;font:700 32px \'Anonymous Pro\';line-height:1.25;margin-top:10px"><span class="A" style="font-size:34px;color:#1f4fae;flex:none">' + r[0] + '</span><span>' + r[1] + '</span></div>').join('');
+  if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
+  const quiet = box.children.length < 5 && !$('gv').classList.contains('on');
+  el.style.opacity = quiet ? '1' : '0';
 }
 const seen = new Set(), seenQ = [];
 function mark(id) { seen.add(id); seenQ.push(id); while (seenQ.length > 300) seen.delete(seenQ.shift()); }
