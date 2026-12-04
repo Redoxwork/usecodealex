@@ -251,10 +251,10 @@ function buildRaceBar() {
   const half = (name, r, k, amt) => {
     const t = top(k)[0], l = left(r.end);
     return '<div><div class="h">' + esc(name) + ' · ' + esc(amt) + '</div><div class="s">' +
-      (t ? '<b>#1</b> ' + esc(t[0]) + ' ' + money(t[1]) : 'be the first on the board') + (l ? ' · ends ' + esc(l.toLowerCase()) : '') + '</div></div>';
+      (t ? '<b>#1</b> ' + esc(t[0]) + ' ' + money(t[1]) : 'be the first on the board') + (l ? ' · ' + esc(l.toLowerCase()) + ' left' : '') + '</div></div>';
   };
   const v = R().vega || {}, g = R().rugs || {};
-  $('race').innerHTML = '<div class="A" style="font-size:30px;color:#5b8cf0;line-height:1.05;white-space:nowrap">RACES<br><span style="color:#f2f2f2">LIVE</span></div><div class="rb2">' +
+  $('race').innerHTML = '<div class="A" style="font-size:34px;color:#5b8cf0;line-height:1;white-space:nowrap">RACES<br><span style="color:#f2f2f2">LIVE</span></div><div class="rb2">' +
     (v.pool ? half('VEGA', v, 'vega', money(v.pool)) : '') + (g.pool ? half('RUGS.FUN', g, 'rugs', sol(g.pool)) : '') + '</div>';
 }
 
