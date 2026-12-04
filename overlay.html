@@ -37,24 +37,6 @@ html,body{margin:0;background:#0b0b0c;overflow:hidden}
 .tk{display:inline-flex;gap:18px;animation:tk 95s linear infinite}
 .tk>span{white-space:nowrap}
 @keyframes tk{to{transform:translateX(-50%)}}
-.cl{position:absolute;left:0;top:0;width:614px}
-.hw{position:absolute;inset:0;clip-path:inset(0 0 846px 0)}
-.hd{position:absolute;inset:0;transform-origin:310px 420px;}
-.hd.lk{animation:look 5s ease-in-out 1}
-@keyframes look{0%{transform:none}18%,72%{transform:translateX(-10px) rotate(-6deg) scaleX(.93)}92%,100%{transform:none}}
-.ecov{position:absolute;width:96px;height:56px;border-radius:50% 50% 0 0/60% 60% 0 0;background:#0b0b0b}
-.eyes{position:absolute;inset:0}
-.eye{position:absolute;transform-origin:50% 60%}
-.eye i{position:absolute;left:0;right:0;top:0;height:100%;background:radial-gradient(ellipse 50% 70% at 50% 45%,#0b0b0b 70%,rgba(11,11,11,0));transform-origin:50% 0;transform:scaleY(0);animation:blink 4.2s ease-in-out infinite}
-.hd.lk .eyes{animation:elook 5s ease-in-out 1}
-.hd.lk .e1{animation:e1 5s ease-in-out 1}
-.hd.lk .e2{animation:e2 5s ease-in-out 1}
-@keyframes elook{0%,100%{transform:none}18%,72%{transform:translateX(-10px)}92%{transform:none}}
-@keyframes e1{0%,100%{transform:none}18%,72%{transform:translateX(-2px) scaleX(.92)}92%{transform:none}}
-@keyframes e2{0%,100%{transform:none}18%,72%{transform:translateX(-16px) scaleX(.6)}92%{transform:none}}
-.lids i::after{content:"";position:absolute;left:14%;right:14%;bottom:12px;height:10px;border-bottom:3px solid rgba(255,255,255,.55);border-radius:0 0 50% 50%}
-.lids i{position:absolute;width:86px;height:54px;background:radial-gradient(ellipse 50% 62% at 50% 40%,#0d0d0d 72%,rgba(13,13,13,0) 100%);transform-origin:50% 0;transform:scaleY(0);animation:blink 4.2s ease-in-out infinite}
-@keyframes blink{0%,86%,100%{transform:scaleY(0)}90.5%{transform:scaleY(1)}92.5%{transform:scaleY(1)}98%{transform:scaleY(0)}}
 .now{animation:pulse 1.6s ease-in-out infinite}
 @keyframes pulse{50%{background:#2d62cf}}
 .eq span{animation:eq .9s ease-in-out infinite alternate;transform-origin:bottom}
@@ -68,10 +50,7 @@ body.phone #ph{display:block}
 #alex{position:absolute;left:1361px;top:12px;width:541px;height:333px;filter:drop-shadow(6px 6px 0 rgba(0,0,0,.28))}
 #alex .br{position:absolute;inset:0;animation:breathe 4.6s ease-in-out infinite}
 #alex img,#alex canvas{position:absolute;left:0;top:0;width:541px;height:333px}
-#alex .lids{position:absolute;inset:0}
 @keyframes breathe{50%{transform:translateY(-2px)}}
-.lid{position:absolute;background:linear-gradient(#1d1915,#2a2522);-webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 70%,transparent 100%);mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 70%,transparent 100%);transform-origin:50% 0;transform:scaleY(0)}
-.lid.b{animation:none}
 
 html.obs,html.obs body{background:transparent!important}
 html.obs #pv,html.obs #ph,html.obs #cap{display:none!important}
@@ -277,6 +256,12 @@ function renderGive() {
     const w = on && (g.recent || [])[0];
     if (w && Date.now() - Date.parse(w.at) < 90000) html = '<div class="t1">WINNER' + (w.prize ? ' · ' + esc(w.prize) : '') + '</div><div class="t2">' + esc(String(w.kick).toUpperCase()) + '</div><div class="t3">gg — congrats!</div>';
   }
+  // Alex reacts when a giveaway opens and when a winner is picked.
+  const st = c ? (c.status === 'claim' && c.winner ? 'won' : c.status) : (html ? 'won' : '');
+  if (st !== gv.dataset.st) {
+    if ((st === 'open' || st === 'won') && gv.dataset.st !== undefined && window.alexReact) window.alexReact();
+    gv.dataset.st = st;
+  }
   if (gv.dataset.h !== html) {
     gv.dataset.h = html; gv.innerHTML = html;
     if (!html) gv.classList.remove('on');
@@ -368,7 +353,7 @@ const pullLive = once('live', async () => { try { const d = await getJSON(API + 
 // so a missing / broken / browser-icon cover never shows as "?" or a Chrome logo.
 const FALLBACK = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 70 70"><rect width="70" height="70" fill="#121214"/><path d="M28 18v26a8 8 0 1 0 4 7V28l16-4v14a8 8 0 1 0 4 7V14z" fill="#5b8cf0"/></svg>');
 const BAD_COVER = /chrome|favicon|\.ico(\?|$)|google\.com\/s2|gstatic\.com\/favicon|placeholder|default[-_]?(cover|art)/i;
-let song = null, coverKey = '', coverOk = {};
+let song = null, coverKey = '', coverUrl = null, coverOk = {};
 function setupMusic() {
   $('mbar').innerHTML = '<div id="mus" style="display:none;flex:1;align-items:center;gap:22px;min-width:0">' +
     '<img id="mcov" alt="" style="width:70px;height:70px;border:3px solid #f2f2f2;flex:none;display:block;object-fit:cover;background:#121214">' +
@@ -379,15 +364,16 @@ function setupMusic() {
     [18, 34, 26, 44, 30, 14, 38, 22].map((h, i) => '<span style="width:7px;height:' + h + 'px;background:' + (i % 2 ? '#5b8cf0' : '#f2f2f2') + ';animation-delay:-' + ((i * 0.37) % 0.9).toFixed(2) + 's;animation-duration:' + (0.6 + (i % 4) * 0.15).toFixed(2) + 's"></span>').join('') + '</div></div>' +
     '<div id="race" style="display:flex;flex:1;align-items:center;gap:22px;min-width:0"></div>';
 }
+let coverTok = '';
 function showCover(url, key) {
-  const img = $('mcov');
+  const img = $('mcov'); coverTok = key;
   if (!url || BAD_COVER.test(url) || coverOk[url] === false) { img.src = FALLBACK; return; }
   // Same file name can hold a new picture (Tuna saves to one file), so bust the cache per song.
   const src = /^https?:/.test(url) && !/scdn\.co|ytimg|mzstatic|sndcdn|dzcdn/.test(url) ? url + (url.includes('?') ? '&' : '?') + 's=' + encodeURIComponent(key) : url;
   if (coverOk[src]) { img.src = src; return; }
   const t = new Image();
-  t.onload = () => { if (t.naturalWidth < 16) { coverOk[url] = false; img.src = FALLBACK; return; } coverOk[src] = true; if (coverKey === key) img.src = src; };
-  t.onerror = () => { coverOk[url] = false; if (coverKey === key) img.src = FALLBACK; };
+  t.onload = () => { if (t.naturalWidth < 16) { coverOk[url] = false; img.src = FALLBACK; return; } coverOk[src] = true; if (coverTok === key) img.src = src; };
+  t.onerror = () => { coverOk[url] = false; if (coverTok === key) img.src = FALLBACK; };
   t.src = src;
   if (Object.keys(coverOk).length > 200) coverOk = {};
 }
@@ -405,7 +391,9 @@ const pullMusic = once('music', async () => {
   const key = title + '|' + artists;
   if ($('mti').textContent !== title.toUpperCase()) $('mti').textContent = title.toUpperCase();
   if ($('mar').textContent !== artists) $('mar').textContent = artists;
-  if (key !== coverKey) { coverKey = key; showCover(String(d.cover_url || d.cover || ''), key); }
+  const curl = String(d.cover_url || d.cover || '');
+  // New song, or the same song whose cover link changed (Tuna sometimes sends a better one a moment later).
+  if (key !== coverKey || curl !== coverUrl) { coverKey = key; coverUrl = curl; showCover(curl, key + '|' + curl); }
   const paused = String(d.status || '').toLowerCase() === 'paused';
   $('meq').style.visibility = paused ? 'hidden' : 'visible';
   song = { dur: Number(d.duration) || 0, pos: Number(d.progress) || 0, at: Date.now(), paused };
@@ -465,13 +453,18 @@ function blink(done){if(!ready||busy){done&&done();return;}
   run(a,b,R(300,380),false,()=>{draw(pose);done&&done();});}
 function loopBlink(){if(Math.random()<.18)blink(()=>setTimeout(()=>blink(),R(120,220)));else blink();setTimeout(loopBlink,R(2200,6000));}
 setTimeout(loopBlink,1800);
-function look(){
-  if(!ready||busy){setTimeout(look,1500);return;}
+// Other parts of the overlay can make Alex react (e.g. a giveaway starting or a winner).
+window.alexReact=function(){if(!ready)return;if(pose===REST&&!busy&&Math.random()<.5){turn();}else{blink(()=>setTimeout(()=>blink(),R(120,200)));}};
+function turn(){
   run(T0,T1,R(700,900),true,()=>{pose=LOOK;draw(LOOK);
     setTimeout(()=>blink(),R(600,1400));
     setTimeout(function back(){if(busy){setTimeout(back,200);return;}
       run(T1,T0,R(550,700),true,()=>{pose=REST;draw(REST);});},R(2500,4000));
   });
+}
+function look(){
+  if(!ready||busy||pose!==REST){setTimeout(look,1500);return;}
+  turn();
   setTimeout(look,R(60000,120000));
 }
 setTimeout(look,8000);
