@@ -302,20 +302,42 @@ function idle() {
   let el = $('idle');
   if (!el) {
     el = document.createElement('div'); el.id = 'idle';
-    el.style.cssText = 'position:absolute;left:30px;right:30px;top:128px;z-index:1;color:#111;transition:opacity .4s';
+    el.style.cssText = 'position:absolute;left:30px;right:30px;top:142px;z-index:1;color:#111;transition:opacity .4s';
     box.parentNode.appendChild(el);
   }
   const v = R().vega || {}, g = R().rugs || {};
   const rows = [];
   if (v.code) rows.push(['1', 'use code <b style="color:#1f4fae">' + esc(String(v.code).toUpperCase()) + '</b> on Vega']);
   if (g.code) rows.push([String(rows.length + 1), 'code <b style="color:#1f4fae">' + esc(g.code) + '</b> on Rugs.fun']);
-  rows.push([String(rows.length + 1), 'track your spot at <b style="color:#1f4fae">usecodealex.com</b>']);
+  rows.push([String(rows.length + 1), 'track at <b style="color:#1f4fae">usecodealex.com</b>']);
   rows.push([String(rows.length + 1), 'say hi in chat 👋']);
+  const giving = $('gv').classList.contains('on');
+  const timed = joinOn && !giving;
+  const quiet = box.children.length < 5 && !giving;
+  // The "leading now" part only on the timed card (chat is hidden then), so it never overlaps chat.
+  const lead = (name, k) => { const t = top(k)[0]; return t ? '<div style="font:700 31px \'Anonymous Pro\';line-height:1.3;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b style="color:#1f4fae">' + name + ' #1</b> ' + esc(t[0]) + ' ' + money(t[1]) + '</div>' : ''; };
+  const leads = timed && !SITE().maintenance ? lead('VEGA', 'vega') + lead('RUGS', 'rugs') : '';
   const html = '<div class="A" style="font-size:38px;color:#1f4fae;letter-spacing:2px">JOIN IN</div>' +
-    rows.map((r) => '<div style="display:flex;gap:14px;align-items:baseline;font:700 32px \'Anonymous Pro\';line-height:1.25;margin-top:10px"><span class="A" style="font-size:34px;color:#1f4fae;flex:none">' + r[0] + '</span><span>' + r[1] + '</span></div>').join('');
+    rows.map((r) => '<div style="display:flex;gap:14px;align-items:baseline;font:700 32px \'Anonymous Pro\';line-height:1.25;margin-top:8px"><span class="A" style="font-size:34px;color:#1f4fae;flex:none">' + r[0] + '</span><span>' + r[1] + '</span></div>').join('') +
+    (leads ? '<div class="perf" style="margin:16px 0 6px"></div><div class="A" style="font-size:32px;color:#1f4fae;letter-spacing:2px">LEADING NOW</div>' + leads : '');
   if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
-  const quiet = box.children.length < 5 && !$('gv').classList.contains('on');
-  el.style.opacity = quiet ? '1' : '0';
+  el.style.opacity = timed || quiet ? '1' : '0';
+  box.style.opacity = timed ? '0' : '1';
+}
+// Every 15 minutes the paper flips to the JOIN IN card for 20 seconds, then back to chat. Skipped during a giveaway.
+let joinOn = false;
+function flip(on) {
+  const els = [box, $('idle')].filter(Boolean);
+  const out = els.map((e) => e.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: 160, easing: 'ease-in' }));
+  out[0].onfinish = () => {
+    joinOn = on; idle();
+    els.forEach((e) => e.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 200, easing: 'ease-out' }));
+  };
+}
+function joinTurn() {
+  if ($('gv').classList.contains('on') || joinOn) return;
+  idle(); flip(true);
+  setTimeout(() => flip(false), 20000);
 }
 const seen = new Set(), seenQ = [];
 function mark(id) { seen.add(id); seenQ.push(id); while (seenQ.length > 300) seen.delete(seenQ.shift()); }
@@ -401,15 +423,18 @@ if (LIVE) {
   setInterval(pullCfg, 60000);
   setInterval(pullLive, 15000);
   setInterval(() => pullChat(false), 2000);
+  setInterval(joinTurn, 15 * 60000);
   setInterval(buildRaceBar, 30000);
 } else {
   let ci = 0;
   for (; ci < 12; ci++) addMsg(SAMPLE_CHAT[ci][1], SAMPLE_CHAT[ci][2], false);
   setInterval(() => { const m = SAMPLE_CHAT[ci % SAMPLE_CHAT.length]; addMsg(m[1], m[2], true); ci++; }, 2200);
-  // Preview only: show the giveaway card for a bit so people can see how it looks.
-  setTimeout(() => { LV.give = { cur: { keyword: '!alex', prize: '$25', status: 'open', closesAt: new Date(Date.now() + 75000).toISOString(), entries: 37 }, recent: [] }; renderGive(); }, 20000);
-  setTimeout(() => { LV.give = { cur: null, recent: [{ kick: 'mazzy', prize: '$25', at: new Date().toISOString() }] }; renderGive(); }, 50000);
-  setTimeout(() => { LV.give = { cur: null, recent: [] }; renderGive(); }, 75000);
+  // Preview only: show the JOIN IN flip and a giveaway early so people can see them.
+  setTimeout(joinTurn, 14000);
+  setInterval(joinTurn, 15 * 60000);
+  setTimeout(() => { LV.give = { cur: { keyword: '!alex', prize: '$25', status: 'open', closesAt: new Date(Date.now() + 75000).toISOString(), entries: 37 }, recent: [] }; renderGive(); }, 45000);
+  setTimeout(() => { LV.give = { cur: null, recent: [{ kick: 'mazzy', prize: '$25', at: new Date().toISOString() }] }; renderGive(); }, 75000);
+  setTimeout(() => { LV.give = { cur: null, recent: [] }; renderGive(); }, 100000);
 }
 }
 
