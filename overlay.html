@@ -81,14 +81,14 @@ html.obs #bg{clip-path:path(evenodd,'M0 0H1920V1080H0Z M68 118H1338V813L1294 857
 #gv{position:absolute;left:24px;right:24px;top:128px;z-index:2;background:#fbfaf6;border:5px solid var(--b);border-radius:12px;padding:14px 18px 16px;text-align:center;color:var(--b);transform:rotate(-2deg);box-shadow:0 6px 0 rgba(0,0,0,.12);display:none}
 #gv.on{display:block;animation:stampin .45s cubic-bezier(.2,1.6,.4,1)}
 @keyframes stampin{from{transform:rotate(-8deg) scale(1.5);opacity:0}}
-#gv .t1{font:34px Anton;letter-spacing:2px;line-height:1.1}
-#gv .t2{font:52px Anton;letter-spacing:2px;line-height:1.1;color:#111;word-break:break-word}
-#gv .t3{font:700 28px 'Anonymous Pro';color:#111;margin-top:4px}
+#gv .t1{font:38px Anton;letter-spacing:2px;line-height:1.1}
+#gv .t2{font:58px Anton;letter-spacing:2px;line-height:1.1;color:#111;word-break:break-word}
+#gv .t3{font:700 33px 'Anonymous Pro';color:#111;margin-top:4px}
 .em{height:38px;vertical-align:-8px}
-.rb2{display:flex;flex:1;gap:26px;min-width:0}
+.rb2{display:flex;flex:1;gap:20px;min-width:0}
 .rb2>div{flex:1;min-width:0;border-left:4px solid var(--b);padding-left:16px}
-.rb2 .h{font:36px Anton;letter-spacing:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.05;color:#f2f2f2}
-.rb2 .s{font:700 27px 'Anonymous Pro';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#f2f2f2}
+.rb2 .h{font:38px Anton;letter-spacing:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.05;color:#f2f2f2}
+.rb2 .s{font:700 31px 'Anonymous Pro';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#f2f2f2}
 .rb2 .s b{color:#6f9bff}
 </style></head><body><button id="pv" type="button">Phone view</button><div id="ph"></div><div id="cap">How it looks on a phone held upright (Kick player width)</div><div id="stage"><div id="bg"></div>
 <svg width="0" height="0" style="position:absolute"><filter id="rough"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="4"/></filter></svg>
@@ -246,10 +246,10 @@ function buildRaceBar() {
   const half = (name, r, k, amt) => {
     const t = top(k)[0], l = left(r.end);
     return '<div><div class="h">' + esc(name) + ' · ' + esc(amt) + '</div><div class="s">' +
-      (t ? '<b>#1</b> ' + esc(t[0]) + ' ' + money(t[1]) : 'be the first on the board') + (l ? ' · ends ' + esc(l.toLowerCase()) : '') + '</div></div>';
+      (t ? '<b>#1</b> ' + esc(t[0]) + ' ' + money(t[1]) : 'be the first on the board') + (l ? ' · ' + esc(l.toLowerCase()) + ' left' : '') + '</div></div>';
   };
   const v = R().vega || {}, g = R().rugs || {};
-  $('mbar').innerHTML = '<div class="A" style="font-size:30px;color:#5b8cf0;line-height:1.05;white-space:nowrap">RACES<br><span style="color:#f2f2f2">LIVE</span></div><div class="rb2">' +
+  $('mbar').innerHTML = '<div class="A" style="font-size:34px;color:#5b8cf0;line-height:1;white-space:nowrap">RACES<br><span style="color:#f2f2f2">LIVE</span></div><div class="rb2">' +
     (v.pool ? half('VEGA', v, 'vega', money(v.pool)) : '') + (g.pool ? half('RUGS.FUN', g, 'rugs', sol(g.pool)) : '') + '</div>';
 }
 
