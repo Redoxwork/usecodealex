@@ -66,7 +66,7 @@ html,body{margin:0;background:#0b0b0c;overflow:hidden}
 body.phone #ph{display:block}
 #cap{position:fixed;left:0;right:0;bottom:14px;text-align:center;font:15px system-ui,sans-serif;color:#bbb;display:none}body.phone #cap{display:block}
 #alex{position:absolute;left:1362px;top:14px;width:887px;height:545px;transform-origin:0 0;transform:scale(.6);filter:drop-shadow(6px 6px 0 rgba(0,0,0,.28))}
-#alex .pose{position:absolute;inset:0;transition:opacity .6s ease-in-out}
+#alex .pose{position:absolute;inset:0}
 #alex .bk{position:absolute;left:286px;top:372px;width:328px;height:111px;background:#0c0c0f;border-radius:46% 46% 0 0/60% 60% 0 0}
 #alex .hd{position:absolute;inset:0;transform-origin:450px 480px;transition:transform .9s cubic-bezier(.45,0,.25,1)}
 #alex.lk .hd{transform:translateX(-12px) rotate(-5deg)}
@@ -457,8 +457,11 @@ const R=(a,b)=>a+Math.random()*(b-a);
 function blink(dur){dur=dur||R(240,320);lids.forEach(l=>l.animate([{transform:'translateY(0) scaleY(0)'},{transform:'translateY(0) scaleY(1)',offset:.38},{transform:'translateY(0) scaleY(1)',offset:.52},{transform:'translateY(0) scaleY(0)'}],{duration:dur,easing:'ease-in-out'}));}
 function loopBlink(){const r=Math.random();blink(r<.1?R(450,600):0);if(r>.82)setTimeout(()=>blink(),R(330,420));setTimeout(loopBlink,R(2200,6500));}
 setTimeout(loopBlink,1500);
-function look(){blink(380);setTimeout(()=>{AL.classList.add('lk');pB.style.opacity=1;pA.style.opacity=0},140);
- setTimeout(()=>{blink(380);setTimeout(()=>{AL.classList.remove('lk');pA.style.opacity=1;pB.style.opacity=0},140)},R(5000,8000));
+// Turn: the head starts leaning, and halfway through he blinks; the turned drawing swaps in while his eyes are shut
+// (no fade, so nothing ghosts or "vanishes"). Same on the way back.
+function swap(to){blink(340);setTimeout(()=>{pB.style.opacity=to?1:0;pA.style.opacity=to?0:1},130);}
+function look(){AL.classList.add('lk');setTimeout(()=>swap(true),380);
+ setTimeout(()=>{AL.classList.remove('lk');setTimeout(()=>swap(false),380)},R(5000,8000));
  setTimeout(look,R(60000,120000));}
 setTimeout(look,8000);
 }</script>
