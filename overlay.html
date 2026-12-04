@@ -66,7 +66,13 @@ html,body{margin:0;background:#0b0b0c;overflow:hidden}
 body.phone #ph{display:block}
 #cap{position:fixed;left:0;right:0;bottom:14px;text-align:center;font:15px system-ui,sans-serif;color:#bbb;display:none}body.phone #cap{display:block}
 #alex{position:absolute;left:1362px;top:14px;width:887px;height:545px;transform-origin:0 0;transform:scale(.6);filter:drop-shadow(6px 6px 0 rgba(0,0,0,.28))}
-#alex .pose{position:absolute;inset:0;transition:opacity .9s ease-in-out}
+#alex .pose{position:absolute;inset:0;transition:opacity .6s ease-in-out}
+#alex .bk{position:absolute;left:286px;top:372px;width:328px;height:111px;background:#0c0c0f;border-radius:46% 46% 0 0/60% 60% 0 0}
+#alex .hd{position:absolute;inset:0;transform-origin:450px 480px;transition:transform .9s cubic-bezier(.45,0,.25,1)}
+#alex.lk .hd{transform:translateX(-12px) rotate(-5deg)}
+#alex .hd>img{clip-path:polygon(0 0,887px 0,887px 400px,606px 400px,606px 484px,294px 484px,294px 400px,0 400px)}
+#alex .hands{position:absolute;left:0;top:0;width:887px;height:545px;clip-path:polygon(0 400px,294px 400px,294px 545px,0 545px,0 400px,887px 400px,887px 545px,606px 545px,606px 400px,0 400px)}
+
 #alex .br{position:absolute;inset:0;animation:breathe 4.6s ease-in-out infinite}
 #alex .br>img{position:absolute;left:0;top:0;width:887px;height:545px}
 @keyframes breathe{50%{transform:translateY(-3px)}}
@@ -354,6 +360,7 @@ const pullChat = once('chat', async (first) => {
     for (const m of d.msgs || []) {
       if (!m || seen.has(m.id)) continue;
       mark(m.id);
+      if (first && m.at && Date.now() - m.at > 3 * 3600e3) continue;
       addMsg(m.u, m.t, !first, m.c);
     }
   } catch (e) {}
@@ -367,7 +374,7 @@ const pullLive = once('live', async () => { try { const d = await getJSON(API + 
 // so a missing / broken / browser-icon cover never shows as "?" or a Chrome logo.
 const FALLBACK = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 70 70"><rect width="70" height="70" fill="#121214"/><path d="M28 18v26a8 8 0 1 0 4 7V28l16-4v14a8 8 0 1 0 4 7V14z" fill="#5b8cf0"/></svg>');
 const BAD_COVER = /chrome|favicon|\.ico(\?|$)|google\.com\/s2|gstatic\.com\/favicon|placeholder|default[-_]?(cover|art)/i;
-let song = null, coverKey = '', coverOk = {}, lastTick = 0;
+let song = null, coverKey = '', coverOk = {};
 function setupMusic() {
   $('mbar').innerHTML = '<div id="mus" style="display:none;flex:1;align-items:center;gap:22px;min-width:0">' +
     '<img id="mcov" alt="" style="width:70px;height:70px;border:3px solid #f2f2f2;flex:none;display:block;object-fit:cover;background:#121214">' +
@@ -390,9 +397,11 @@ function showCover(url, key) {
   t.src = src;
   if (Object.keys(coverOk).length > 200) coverOk = {};
 }
+let tunaDownAt = 0;
 const pullMusic = once('music', async () => {
+  if (tunaDownAt && Date.now() - tunaDownAt < 5000) return;
   let d = null;
-  try { d = await getJSON(TUNA, 1500); } catch (e) {}
+  try { d = await getJSON(TUNA, 1500); tunaDownAt = 0; } catch (e) { tunaDownAt = Date.now(); }
   const title = d && String(d.title || '').trim();
   const playing = !!(d && title && String(d.status || 'playing').toLowerCase() !== 'stopped');
   $('mus').style.display = playing ? 'flex' : 'none';
@@ -441,13 +450,15 @@ if (LIVE) {
 </script>
 <script>{const st=document.getElementById('stage');function fit(){const ph=document.body.classList.contains('phone');const W=ph?Math.min(390,innerWidth-40):innerWidth;const k=ph?W/1920:Math.min(innerWidth/1920,innerHeight/1080);st.style.transform=`scale(${k})`;const L=(innerWidth-1920*k)/2,T=(innerHeight-1080*k)/2;st.style.left=L+'px';st.style.top=T+'px';const f=document.getElementById('ph');f.style.left=(L-10)+'px';f.style.top=(T-10)+'px';f.style.width=(1920*k+20)+'px';f.style.height=(1080*k+20)+'px'}document.getElementById('pv').onclick=()=>{const p=document.body.classList.toggle('phone');document.getElementById('pv').textContent=p?'Full view':'Phone view';fit()};addEventListener('resize',fit);fit();}</script>
 <script>{
-const lids=[...document.querySelectorAll('.lid')],pA=document.getElementById('pA'),pB=document.getElementById('pB');
+// Split each pose into head (leans toward the game) and hands (stay gripping the paper).
+for(const br of document.querySelectorAll('#alex .br')){const img=br.querySelector('img');const bk=document.createElement('div');bk.className='bk';br.insertBefore(bk,img);const hd=document.createElement('div');hd.className='hd';br.insertBefore(hd,img);hd.appendChild(img);br.querySelectorAll('.lid').forEach(l=>hd.appendChild(l));const h=img.cloneNode();h.className='hands';br.appendChild(h);}
+const lids=[...document.querySelectorAll('.lid')],pA=document.getElementById('pA'),pB=document.getElementById('pB'),AL=document.getElementById('alex');
 const R=(a,b)=>a+Math.random()*(b-a);
 function blink(dur){dur=dur||R(240,320);lids.forEach(l=>l.animate([{transform:'translateY(0) scaleY(0)'},{transform:'translateY(0) scaleY(1)',offset:.38},{transform:'translateY(0) scaleY(1)',offset:.52},{transform:'translateY(0) scaleY(0)'}],{duration:dur,easing:'ease-in-out'}));}
 function loopBlink(){const r=Math.random();blink(r<.1?R(450,600):0);if(r>.82)setTimeout(()=>blink(),R(330,420));setTimeout(loopBlink,R(2200,6500));}
 setTimeout(loopBlink,1500);
-function look(){blink(380);setTimeout(()=>{pB.style.opacity=1;pA.style.opacity=0},140);
- setTimeout(()=>{blink(380);setTimeout(()=>{pA.style.opacity=1;pB.style.opacity=0},140)},R(3500,6000));
+function look(){blink(380);setTimeout(()=>{AL.classList.add('lk');pB.style.opacity=1;pA.style.opacity=0},140);
+ setTimeout(()=>{blink(380);setTimeout(()=>{AL.classList.remove('lk');pA.style.opacity=1;pB.style.opacity=0},140)},R(5000,8000));
  setTimeout(look,R(60000,120000));}
 setTimeout(look,8000);
 }</script>
