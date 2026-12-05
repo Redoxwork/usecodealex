@@ -448,7 +448,7 @@ function tickMusic() {
 // Rugs.fun: faint candlestick chart that keeps climbing, with the odd red "rug" candle and a RUGGED stamp.
 // Drawn at ~30 fps on one canvas behind everything; in OBS mode the game window stays see-through.
 function startBg() {
-  const host = $('bg'); if (!host) return;
+  const host = $('bg'); if (!host || IS_V) return; // Vega keeps its original glitch background
   const c = document.createElement('canvas'); c.width = 1920; c.height = 1080;
   c.style.cssText = 'position:absolute;inset:0;width:1920px;height:1080px';
   host.appendChild(c);
