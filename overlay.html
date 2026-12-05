@@ -679,9 +679,6 @@ if (LIVE) {
   setInterval(raceClock, 1000);
   setInterval(raceRotate, 5000);
 } else {
-  // Preview: show the race bar with the sample data (music bar is only for the live overlay with Tuna).
-  setupMusic(); buildRaceBar(); $('mus').style.display = 'none'; $('race').style.display = 'flex';
-  setInterval(raceClock, 1000); setInterval(raceRotate, 5000); raceClock();
   let ci = 0;
   const sb = (m) => m[0] === 'MOD' ? ['moderator'] : m[0] === 'SUB' ? ['subscriber'] : [];
   for (; ci < 12; ci++) addMsg(SAMPLE_CHAT[ci][1], SAMPLE_CHAT[ci][2], false, '', sb(SAMPLE_CHAT[ci]));
