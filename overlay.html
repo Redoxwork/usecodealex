@@ -77,6 +77,7 @@ html.rugs #rb{font-family:'Luckiest Guy','Anton',sans-serif;letter-spacing:1px;c
 html.rugs #rt{color:#f4eee0!important}
 html.obs.rugs #bg{clip-path:path(evenodd,'M0 0H1920V1080H0Z M68 118H1338V813L1294 857H24V162Z')}
 #bg.sky{background:#070a16}
+.bdg{display:inline-block;color:#fff;font:700 18px 'Anonymous Pro';padding:1px 7px;border-radius:5px;margin-right:6px;vertical-align:5px;letter-spacing:1px}
 </style></head><body><button id="pv" type="button">Phone view</button><div id="ph"></div><div id="cap">How it looks on a phone held upright (Kick player width)</div><div id="stage"><div id="bg"></div>
 <svg width="0" height="0" style="position:absolute"><filter id="rough"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="4"/></filter></svg>
 <div style="position:absolute;left:24px;top:16px;width:1314px;height:92px;background:#121214;clip-path:polygon(0 0,calc(100% - 26px) 0,100% 26px,100% 100%,26px 100%,0 calc(100% - 26px));display:flex;align-items:center">
@@ -248,14 +249,63 @@ buildTicker();
 
 // ---------- race bar (live mode, until music is hooked up) ----------
 function buildRaceBar() {
-  const half = (name, r, k, amt) => {
-    const t = top(k)[0], l = left(r.end);
-    return '<div><div class="h">' + esc(name) + ' · ' + esc(amt) + '</div><div class="s">' +
-      (t ? '<b>#1</b> ' + esc(t[0]) + ' ' + money(t[1]) : 'be the first on the board') + (l ? ' · ' + esc(l.toLowerCase()) + ' left' : '') + '</div></div>';
-  };
-  const v = R().vega || {}, g = R().rugs || {};
-  $('race').innerHTML = '<div class="A" style="font-size:34px;color:' + ACC + ';line-height:1;white-space:nowrap">RACES<br><span style="color:#f2f2f2">LIVE</span></div><div class="rb2">' +
-    (v.pool ? half('VEGA', v, 'vega', money(v.pool)) : '') + (g.pool ? half('RUGS.FUN', g, 'rugs', sol(g.pool)) : '') + '</div>';
+  // One casino per screen: rotating top 3 with prize, how close the next spot is, live countdown with seconds,
+  // total wagered, and a "NEW #1" moment (Alex reacts) when the leader changes.
+  const el = $('race'); if (!el) return;
+  if (!$('rmain')) {
+    el.innerHTML = '<div class="A" style="font-size:34px;color:' + ACC + ';line-height:1;white-space:nowrap">RACE<br><span style="color:#f2f2f2">LIVE</span></div>' +
+      '<div style="flex:1;min-width:0;border-left:4px solid ' + ACC + ';padding-left:16px;position:relative">' +
+      '<div id="rmain" class="A" style="font-size:38px;color:#f2f2f2;letter-spacing:2px;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .3s"></div>' +
+      '<div id="rsub" style="font:700 29px \'Anonymous Pro\';color:#f2f2f2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .3s"></div>' +
+      '<div id="rflash" class="A" style="position:absolute;inset:-6px 0 -6px 0;display:none;align-items:center;gap:16px;background:' + ACC + ';color:#111;font-size:44px;letter-spacing:2px;padding-left:16px"></div></div>' +
+      '<div style="text-align:right;flex:none;padding-right:6px;line-height:1.05"><div class="A" style="font-size:20px;color:' + ACC + ';letter-spacing:2px">ENDS IN</div><div id="rclock" style="font:700 30px/1.1 \'Anonymous Pro\';color:#f2f2f2;white-space:nowrap"></div><div id="rtot" style="font:700 21px/1.1 \'Anonymous Pro\';color:#c9c9cf;white-space:nowrap"></div></div>';
+  }
+  raceSlot(false);
+}
+let raceI = 0, lastLeader = null, flashUntil = 0;
+const raceCfg = () => R()[CAS] || {};
+const unit = (n) => IS_R ? (Number(n) || 0) + ' SOL' : money(n);
+function raceSlot(advance) {
+  if (!$('rmain')) return;
+  const r = raceCfg(), b = top(CAS), n = Math.min(3, b.length), name = IS_R ? 'RUGS.FUN' : 'VEGA';
+  // new leader?
+  const lead = b[0] ? b[0][0] : null;
+  if (lead && lastLeader && lead !== lastLeader) {
+    flashUntil = Date.now() + 6000;
+    const f = $('rflash'); f.innerHTML = '★ NEW #1 <span style="color:#111">' + esc(String(lead).toUpperCase()) + '</span> ★';
+    f.style.display = 'flex';
+    if (window.alexReact) window.alexReact();
+  }
+  if (lead) lastLeader = lead;
+  if (Date.now() > flashUntil) $('rflash').style.display = 'none';
+  if (!n) {
+    $('rmain').textContent = name + ' · ' + (r.pool ? unit(r.pool) : '') ;
+    $('rsub').textContent = 'be the first on the board · code ' + String(r.code || '').toUpperCase();
+  } else {
+    if (advance) raceI = (raceI + 1) % n; else raceI = Math.min(raceI, n - 1);
+    const [nm, amt] = b[raceI], prize = (r.prizes || [])[raceI];
+    $('rmain').innerHTML = '<span style="color:' + ACC + '">#' + (raceI + 1) + '</span> ' + esc(nm) + ' · ' + money(amt) + (prize ? ' <span style="color:' + ACC + '">· wins ' + esc(unit(prize)) + '</span>' : '');
+    let sub = '';
+    if (raceI === 0 && b[1]) sub = '#2 is ' + money(b[0][1] - b[1][1]) + ' behind';
+    else if (raceI > 0) sub = money(b[raceI - 1][1] - amt) + ' to take #' + raceI;
+    else sub = 'nobody close yet';
+    $('rsub').textContent = name + ' · ' + sub;
+  }
+  const tot = LV && LV.totals && LV.totals[CAS];
+  $('rtot').textContent = tot ? money(tot) + ' wagered' : '';
+}
+function raceClock() {
+  const c = $('rclock'); if (!c) return;
+  const ms = Date.parse(raceCfg().end) - Date.now();
+  if (!(ms > 0)) { c.textContent = 'ending soon'; return; }
+  const d = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 36e5), m = Math.floor(ms % 36e5 / 6e4), sc = Math.floor(ms % 6e4 / 1e3);
+  const p = (v) => String(v).padStart(2, '0');
+  c.textContent = (d ? d + 'd ' : '') + p(h) + 'h ' + p(m) + 'm ' + p(sc) + 's';
+}
+function raceRotate() {
+  const m = $('rmain'), s2 = $('rsub'); if (!m) return;
+  m.style.opacity = s2.style.opacity = 0;
+  setTimeout(() => { raceSlot(true); m.style.opacity = s2.style.opacity = 1; }, 300);
 }
 
 // ---------- giveaway card on the paper ----------
@@ -293,15 +343,55 @@ setInterval(renderGive, 1000);
 
 // ---------- chat ----------
 const box = $('chat');
-function addMsg(u, text, anim, color) {
+// Chat on the paper: Kick badges, highlights (Alex's own messages, first-time chatters, mentions of Alex),
+// bigger emotes. Bots, !commands and repeated spam are left out.
+const BADGE = { broadcaster: ['HOST', '#d9480f'], moderator: ['MOD', '#0f9d58'], vip: ['VIP', '#c2185b'], og: ['OG', '#8d6e00'], founder: ['FOUNDER', '#6a1b9a'], subscriber: ['SUB', ACC2], sub_gifter: ['GIFTER', '#00838f'], verified: ['✓', '#1565c0'], staff: ['STAFF', '#37474f'] };
+const BADGE_ORDER = ['broadcaster', 'moderator', 'vip', 'og', 'founder', 'subscriber', 'sub_gifter', 'verified', 'staff'];
+const ALEX_NAMES = /^(alexx|alex)$/i;
+function addMsg(u, text, anim, color, badges, isNew) {
   const d = document.createElement('div');
-  d.style.cssText = 'flex:none;padding:8px 2px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden';
+  const bl = (badges || []).filter((x) => BADGE[x]).sort((a, b) => BADGE_ORDER.indexOf(a) - BADGE_ORDER.indexOf(b)).slice(0, 2);
+  const host = bl.includes('broadcaster') || ALEX_NAMES.test(String(u));
+  const ment = !host && /\balex+\b/i.test(text);
+  d.style.cssText = 'flex:none;padding:8px 6px;margin:2px -6px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;border-radius:6px' +
+    (host ? ';border-left:6px solid ' + ACC2 + ';background:rgba(31,79,174,.09)' : ment ? ';background:#fff1a8' : '');
   if (anim) d.className = 'cm';
   const body = esc(text).replace(/\[emote:(\d+):([^\]]*)\]/g, (_, id, nm) => '<img class="em" alt="' + nm + '" src="https://files.kick.com/emotes/' + id + '/fullsize">');
-  d.innerHTML = '<span style="color:' + ACC2 + '">' + esc(u) + ':</span> ' + body;
+  const tags = (isNew && !host ? '<span class="bdg" style="background:#111">NEW</span>' : '') +
+    bl.map((x) => '<span class="bdg" style="background:' + BADGE[x][1] + '">' + BADGE[x][0] + '</span>').join('');
+  d.innerHTML = tags + '<span style="color:' + (host ? ACC2 : nameColor(color)) + '">' + esc(u) + ':</span> ' + body;
   box.appendChild(d);
   while (box.children.length > 12) box.firstChild.remove();
   idle();
+}
+// Kick name colours are made for a dark chat; darken them so they read on the white paper.
+function nameColor(c) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(c || ''));
+  if (!m) return ACC2;
+  let [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16));
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255, k = lum > .45 ? .45 / lum : 1;
+  [r, g, b] = [r, g, b].map((v) => Math.round(v * k * .85));
+  return 'rgb(' + r + ',' + g + ',' + b + ')';
+}
+const BOTS = /^(botrix|botrixoficial|kickbot|nightbot|streamelements|fossabot|moobot|sery_bot|kick_bot|bot)$/i;
+const firstSeen = new Set(), recent = [];
+let known = {};
+try { known = JSON.parse(localStorage.getItem('uca_chatters') || '{}'); } catch (e) {}
+function isFirstTimer(lc) {
+  const now = Date.now(), seenBefore = known[lc] && now - known[lc] < 30 * 864e5;
+  known[lc] = now;
+  const keys = Object.keys(known); if (keys.length > 5000) keys.sort((a, b) => known[a] - known[b]).slice(0, 1000).forEach((k) => delete known[k]);
+  try { localStorage.setItem('uca_chatters', JSON.stringify(known)); } catch (e) {}
+  return !seenBefore;
+}
+function keepMsg(m) {
+  const t = String(m.t || '').trim();
+  if (!t || BOTS.test(m.u) || /bot$/i.test(m.u) && (m.b || []).length === 0 && /^[!\[]/.test(t)) return false;
+  if (t.startsWith('!')) return false;
+  const key = m.u.toLowerCase() + '|' + t.toLowerCase();
+  if (recent.includes(key) || recent.slice(-2).some((k2) => k2.split('|')[1] === t.toLowerCase())) return false;
+  recent.push(key); if (recent.length > 30) recent.shift();
+  return true;
 }
 // When chat is quiet (start of stream), fill the top of the paper with how to join, so it's never empty.
 function idle() {
@@ -361,7 +451,10 @@ const pullChat = once('chat', async (first) => {
       if (!m || seen.has(m.id)) continue;
       mark(m.id);
       if (first && m.at && Date.now() - m.at > 3 * 3600e3) continue;
-      addMsg(m.u, m.t, !first, m.c);
+      if (!keepMsg(m)) continue;
+      const lc = String(m.u).toLowerCase(), fresh = !firstSeen.has(lc), ever = fresh ? isFirstTimer(lc) : false, isNew = !first && fresh && ever;
+      firstSeen.add(lc);
+      addMsg(m.u, m.t, !first, m.c, m.b, isNew);
     }
   } catch (e) {}
   if (first && !box.children.length) addMsg('ALEX', IS_R ? 'welcome in! use code Aleex on Rugs.fun 🔥' : 'welcome in! use code ALEX on Vega 🔥', false);
@@ -583,10 +676,13 @@ if (LIVE) {
   setInterval(() => pullChat(false), 2000);
   setInterval(joinTurn, 15 * 60000);
   setInterval(buildRaceBar, 30000);
+  setInterval(raceClock, 1000);
+  setInterval(raceRotate, 5000);
 } else {
   let ci = 0;
-  for (; ci < 12; ci++) addMsg(SAMPLE_CHAT[ci][1], SAMPLE_CHAT[ci][2], false);
-  setInterval(() => { const m = SAMPLE_CHAT[ci % SAMPLE_CHAT.length]; addMsg(m[1], m[2], true); ci++; }, 2200);
+  const sb = (m) => m[0] === 'MOD' ? ['moderator'] : m[0] === 'SUB' ? ['subscriber'] : [];
+  for (; ci < 12; ci++) addMsg(SAMPLE_CHAT[ci][1], SAMPLE_CHAT[ci][2], false, '', sb(SAMPLE_CHAT[ci]));
+  setInterval(() => { const m = SAMPLE_CHAT[ci % SAMPLE_CHAT.length]; addMsg(m[1], m[2], true, '', sb(m)); ci++; }, 2200);
   // Preview only: show the JOIN IN flip and a giveaway early so people can see them.
   setTimeout(joinTurn, 14000);
   setInterval(joinTurn, 15 * 60000);
