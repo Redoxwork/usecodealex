@@ -43,7 +43,7 @@ html,body{margin:0;background:#0b0b0c;overflow:hidden}
 @keyframes eq{from{transform:scaleY(.25)}to{transform:scaleY(1)}}
 .cm{animation:cin .35s ease-out}
 @keyframes cin{from{opacity:0;transform:translateY(14px)}}
-#pv{position:fixed;right:12px;top:12px;z-index:9;font:700 15px system-ui,sans-serif;color:#fff;background:#1f4fae;border:0;border-radius:22px;padding:12px 18px;min-height:44px;cursor:pointer}
+#pv{position:fixed;left:12px;bottom:12px;z-index:9;font:700 15px system-ui,sans-serif;color:#fff;background:#1f4fae;border:0;border-radius:22px;padding:12px 18px;min-height:44px;cursor:pointer}
 #ph{position:fixed;display:none;border:10px solid #2a2a2e;border-radius:28px;box-shadow:0 0 0 2px #444;pointer-events:none}
 body.phone #ph{display:block}
 #cap{position:fixed;left:0;right:0;bottom:14px;text-align:center;font:15px system-ui,sans-serif;color:#bbb;display:none}body.phone #cap{display:block}
@@ -482,32 +482,67 @@ function startBg() {
       }
     })(0);
   } else {
-    // Candles fill the right column around Alex (the part of the background viewers actually see), climbing,
-    // with a red "rug" candle every so often and a quick red flash.
-    const X0 = 1342, X1 = 1920, Y0 = 18, Y1 = 296, W = 14, GAP = 8, step = W + GAP, max = Math.ceil((X1 - X0) / step) + 2;
-    let p = .35, candles = [], off = 0, nextRug = rnd(22, 40), flash = 0;
-    const Y = (v) => Y1 - v * (Y1 - Y0);
-    function add(rug) {
-      const o = p; let c2 = rug ? Math.max(.05, p - rnd(.45, .6)) : Math.min(.95, p + rnd(-.05, .09));
-      if (!rug && c2 >= .94) c2 = .94 - rnd(0, .04);
-      p = c2;
-      candles.push({ o, c: c2, h: Math.max(o, c2) + rnd(.01, .05), l: Math.min(o, c2) - rnd(.01, .05), rug });
-      if (candles.length > max) candles.shift();
-      if (rug) flash = 1;
-    }
-    for (let i = 0; i < max - 2; i++) add(false);
-    let tick = performance.now();
+    // Rugs.fun crash game behind Alex: navy trading-screen glow, a glowing price line climbing, a multiplier
+    // counting up in the corner, then it rugs (red drop, flash, RUGGED) and a new round starts.
+    const X0 = 1340, X1 = 1920, Y0 = 40, Y1 = 300, SPAN = 16;
+    let run = null, wait = 0, flash = 0, crashAt = 0, rugT = 0;
+    const pick = () => { const r = Math.random(); return r < .45 ? rnd(1.15, 2) : r < .8 ? rnd(2, 4) : rnd(4, 9); };
+    function round(now) { run = { t0: now, pts: [], target: pick(), k: rnd(.12, .2), dead: false }; }
+    const yOf = (m) => Y1 - Math.min(1, Math.log(m) / Math.log(5)) * (Y1 - Y0);
+    round(performance.now());
     (function f(now) {
       requestAnimationFrame(f); if (now - last < 33) return; last = now;
-      if (now - tick > 650) { tick = now; nextRug--; add(nextRug <= 0); if (nextRug <= 0) nextRug = rnd(25, 45); off = 0; }
-      off = Math.min(step, off + step * 33 / 650);
       x.clearRect(0, 0, 1920, 1080);
-      if (flash > 0) { x.fillStyle = 'rgba(214,60,60,' + (flash * .18).toFixed(3) + ')'; x.fillRect(X0, 0, X1 - X0, 330); flash = Math.max(0, flash - .03); }
-      candles.forEach((k, i) => {
-        const cx = X0 + i * step - off, up = k.c >= k.o, col = k.rug ? 'rgba(214,60,60,.55)' : up ? 'rgba(38,56,180,.38)' : 'rgba(236,184,67,.6)';
-        x.strokeStyle = col; x.lineWidth = 2; x.beginPath(); x.moveTo(cx + W / 2, Y(k.h)); x.lineTo(cx + W / 2, Y(k.l)); x.stroke();
-        x.fillStyle = col; x.fillRect(cx, Y(Math.max(k.o, k.c)), W, Math.max(3, Math.abs(Y(k.c) - Y(k.o))));
-      });
+      // navy screen glow around Alex
+      const g = x.createRadialGradient(1630, 150, 40, 1630, 150, 520);
+      g.addColorStop(0, 'rgba(20,28,96,.92)'); g.addColorStop(.55, 'rgba(20,28,96,.55)'); g.addColorStop(1, 'rgba(20,28,96,0)');
+      x.fillStyle = g; x.fillRect(1100, 0, 820, 700);
+      // faint grid on the screen
+      x.strokeStyle = 'rgba(244,238,224,.06)'; x.lineWidth = 1; x.beginPath();
+      for (let gx = X0; gx <= X1; gx += 48) { x.moveTo(gx, 0); x.lineTo(gx, 330); }
+      for (let gy = 20; gy <= 330; gy += 48) { x.moveTo(X0, gy); x.lineTo(X1, gy); } x.stroke();
+      const t = (now - run.t0) / 1000;
+      let m = run.dead ? run.pts[run.pts.length - 1].m : Math.exp(run.k * t);
+      if (!run.dead) {
+        m = Math.min(m, run.target);
+        run.pts.push({ t, m: m * (1 + (Math.random() - .5) * .01) });
+        if (m >= run.target) { run.dead = true; rugT = now; flash = 1; }
+      }
+      // keep only the last SPAN seconds, scroll left
+      const tEnd = run.dead ? (rugT - run.t0) / 1000 : t, tStart = Math.max(0, tEnd - SPAN);
+      while (run.pts.length > 2 && run.pts[0].t < tStart) run.pts.shift();
+      const X = (tt) => X0 + 10 + (tt - tStart) / SPAN * (X1 - X0 - 20);
+      if (run.pts.length > 1) {
+        // area under the line
+        x.beginPath(); x.moveTo(X(run.pts[0].t), Y1 + 10);
+        for (const pt of run.pts) x.lineTo(X(pt.t), yOf(pt.m));
+        const lx = X(run.pts[run.pts.length - 1].t);
+        x.lineTo(lx, Y1 + 10); x.closePath();
+        const ag = x.createLinearGradient(0, Y0, 0, Y1);
+        ag.addColorStop(0, run.dead ? 'rgba(214,60,60,.35)' : 'rgba(236,184,67,.35)'); ag.addColorStop(1, 'rgba(236,184,67,0)');
+        x.fillStyle = ag; x.fill();
+        // the line, glowing
+        x.save(); x.shadowColor = run.dead ? '#ff5a5a' : '#ecb843'; x.shadowBlur = 14;
+        x.strokeStyle = run.dead ? '#ff5a5a' : '#ecb843'; x.lineWidth = 5; x.lineJoin = 'round'; x.beginPath();
+        run.pts.forEach((pt, i) => { const px = X(pt.t), py = yOf(pt.m); i ? x.lineTo(px, py) : x.moveTo(px, py); });
+        if (run.dead) { const age = Math.min(1, (now - rugT) / 250); x.lineTo(lx, yOf(run.pts[run.pts.length - 1].m) + (Y1 + 20 - yOf(run.pts[run.pts.length - 1].m)) * age); }
+        x.stroke(); x.restore();
+      }
+      // red flash when it rugs
+      if (flash > 0) { x.fillStyle = 'rgba(214,60,60,' + (flash * .35).toFixed(3) + ')'; x.fillRect(X0, 0, X1 - X0, 330); flash = Math.max(0, flash - .04); }
+      // multiplier in the corner beside Alex
+      x.save(); x.textAlign = 'right'; x.textBaseline = 'top';
+      x.font = '34px "Luckiest Guy", Anton, sans-serif';
+      x.fillStyle = run.dead ? '#ff5a5a' : '#ecb843'; x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowOffsetY = 3;
+      x.fillText(m.toFixed(2) + 'x', 1912, 14);
+      if (run.dead) {
+        const age = (now - rugT) / 1000, sc = age < .2 ? 1.8 - age * 4 : 1;
+        x.translate(1866, 74); x.rotate(-.12); x.scale(sc, sc); x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.strokeStyle = '#ff5a5a'; x.lineWidth = 4; x.strokeRect(-46, -16, 92, 32);
+        x.font = '22px "Luckiest Guy", Anton, sans-serif'; x.fillStyle = '#ff5a5a'; x.fillText('RUGGED', 0, 2);
+      }
+      x.restore();
+      if (run.dead && now - rugT > 3200) round(now);
     })(0);
   }
 }
