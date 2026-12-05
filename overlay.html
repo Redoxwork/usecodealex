@@ -71,11 +71,12 @@ html.obs #bg{clip-path:path(evenodd,'M0 0H1920V1080H0Z M68 118H1338V813L1294 857
 .rb2 .s b{color:#6f9bff}
 
 .LG{font-family:'Luckiest Guy','Anton',sans-serif;letter-spacing:1px}
-html.rugs #bg{background:radial-gradient(60% 50% at 30% 0%,rgba(236,184,67,.30),transparent 70%),radial-gradient(45% 45% at 100% 100%,rgba(38,56,180,.14),transparent 70%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cg fill='none' stroke='%23141c60' stroke-opacity='.07' stroke-width='2'%3E%3Cpath d='M0 60H120M60 0V120'/%3E%3C/g%3E%3Cg fill='%23141c60' fill-opacity='.06'%3E%3Crect x='20' y='30' width='10' height='40'/%3E%3Crect x='80' y='50' width='10' height='30'/%3E%3C/g%3E%3C/svg%3E") 0 0/120px 120px,#f4eee0}
+html.rugs #bg{background:radial-gradient(60% 50% at 30% 0%,rgba(236,184,67,.30),transparent 70%),radial-gradient(45% 45% at 100% 100%,rgba(38,56,180,.14),transparent 70%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cg fill='none' stroke='%23141c60' stroke-opacity='.07' stroke-width='2'%3E%3Cpath d='M0 60H120M60 0V120'/%3E%3C/g%3E%3C/svg%3E") 0 0/120px 120px,#f4eee0}
 html.rugs .bar{background:#141c60;box-shadow:inset 0 0 0 3px #ecb843}
 html.rugs #rb{font-family:'Luckiest Guy','Anton',sans-serif;letter-spacing:1px;color:#ecb843!important}
 html.rugs #rt{color:#f4eee0!important}
 html.obs.rugs #bg{clip-path:path(evenodd,'M0 0H1920V1080H0Z M68 118H1338V813L1294 857H24V162Z')}
+#bg.sky{background:#070a16}
 </style></head><body><button id="pv" type="button">Phone view</button><div id="ph"></div><div id="cap">How it looks on a phone held upright (Kick player width)</div><div id="stage"><div id="bg"></div>
 <svg width="0" height="0" style="position:absolute"><filter id="rough"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="4"/></filter></svg>
 <div style="position:absolute;left:24px;top:16px;width:1314px;height:92px;background:#121214;clip-path:polygon(0 0,calc(100% - 26px) 0,100% 26px,100% 100%,26px 100%,0 calc(100% - 26px));display:flex;align-items:center">
@@ -441,6 +442,76 @@ function tickMusic() {
   const pos = Math.min(song.dur, song.pos + (song.paused ? 0 : Date.now() - song.at));
   $('mpf').style.width = (pos / song.dur * 100).toFixed(2) + '%';
 }
+
+// ---------- animated backgrounds ----------
+// Vega: night sky with the Lyra constellation (Vega is its brightest star), twinkling stars, a shooting star now and then.
+// Rugs.fun: faint candlestick chart that keeps climbing, with the odd red "rug" candle and a RUGGED stamp.
+// Drawn at ~30 fps on one canvas behind everything; in OBS mode the game window stays see-through.
+function startBg() {
+  const host = $('bg'); if (!host) return;
+  const c = document.createElement('canvas'); c.width = 1920; c.height = 1080;
+  c.style.cssText = 'position:absolute;inset:0;width:1920px;height:1080px';
+  host.appendChild(c);
+  const x = c.getContext('2d'), rnd = (a, b) => a + Math.random() * (b - a);
+  let last = 0;
+  if (IS_V) {
+    host.classList.add('sky');
+    const stars = Array.from({ length: 260 }, () => ({ x: rnd(0, 1920), y: rnd(0, 1080), r: Math.random() < .08 ? rnd(1.4, 2.2) : rnd(.5, 1.2), p: rnd(0, 6.3), s: rnd(.6, 2) }));
+    // Lyra: Vega + Epsilon + the parallelogram (Zeta, Delta, Gamma/Sulafat, Beta/Sheliak), top-right corner beside Alex.
+    const L = [[1878, 34, 3.6], [1906, 22, 1.4], [1872, 70, 1.5], [1900, 92, 1.4], [1890, 150, 1.6], [1858, 132, 1.6]];
+    const E = [[0, 1], [0, 2], [2, 3], [3, 4], [4, 5], [5, 2]];
+    let shoot = null, nextShoot = performance.now() + rnd(6000, 14000);
+    (function f(now) {
+      requestAnimationFrame(f); if (now - last < 33) return; last = now;
+      const t = now / 1000;
+      const g = x.createLinearGradient(0, 0, 0, 1080); g.addColorStop(0, '#070a16'); g.addColorStop(1, '#0d1328');
+      x.fillStyle = g; x.fillRect(0, 0, 1920, 1080);
+      const n = x.createRadialGradient(1650, 120, 0, 1650, 120, 700); n.addColorStop(0, 'rgba(70,110,220,.16)'); n.addColorStop(1, 'rgba(70,110,220,0)');
+      x.fillStyle = n; x.fillRect(0, 0, 1920, 1080);
+      for (const s of stars) { const a = .35 + .65 * (.5 + .5 * Math.sin(t * s.s + s.p)); x.fillStyle = 'rgba(225,232,255,' + a.toFixed(2) + ')'; x.beginPath(); x.arc(s.x, s.y, s.r, 0, 6.283); x.fill(); }
+      x.strokeStyle = 'rgba(140,170,255,.45)'; x.lineWidth = 1.5; x.beginPath();
+      for (const [a, b] of E) { x.moveTo(L[a][0], L[a][1]); x.lineTo(L[b][0], L[b][1]); } x.stroke();
+      L.forEach(([px, py, r], i) => { const gl = x.createRadialGradient(px, py, 0, px, py, r * (i ? 4 : 7)); gl.addColorStop(0, 'rgba(235,242,255,.95)'); gl.addColorStop(1, 'rgba(160,190,255,0)'); x.fillStyle = gl; x.beginPath(); x.arc(px, py, r * (i ? 4 : 7), 0, 6.283); x.fill(); });
+      if (!shoot && now > nextShoot) shoot = { x: rnd(300, 1700), y: rnd(-20, 200), vx: rnd(-14, -9), vy: rnd(5, 8), life: 0 };
+      if (shoot) {
+        shoot.life++; shoot.x += shoot.vx; shoot.y += shoot.vy;
+        const tl = x.createLinearGradient(shoot.x, shoot.y, shoot.x - shoot.vx * 9, shoot.y - shoot.vy * 9);
+        tl.addColorStop(0, 'rgba(255,255,255,.9)'); tl.addColorStop(1, 'rgba(255,255,255,0)');
+        x.strokeStyle = tl; x.lineWidth = 2; x.beginPath(); x.moveTo(shoot.x, shoot.y); x.lineTo(shoot.x - shoot.vx * 9, shoot.y - shoot.vy * 9); x.stroke();
+        if (shoot.life > 45) { shoot = null; nextShoot = now + rnd(8000, 20000); }
+      }
+    })(0);
+  } else {
+    // Candles fill the right column around Alex (the part of the background viewers actually see), climbing,
+    // with a red "rug" candle every so often and a quick red flash.
+    const X0 = 1342, X1 = 1920, Y0 = 18, Y1 = 296, W = 14, GAP = 8, step = W + GAP, max = Math.ceil((X1 - X0) / step) + 2;
+    let p = .35, candles = [], off = 0, nextRug = rnd(22, 40), flash = 0;
+    const Y = (v) => Y1 - v * (Y1 - Y0);
+    function add(rug) {
+      const o = p; let c2 = rug ? Math.max(.05, p - rnd(.45, .6)) : Math.min(.95, p + rnd(-.05, .09));
+      if (!rug && c2 >= .94) c2 = .94 - rnd(0, .04);
+      p = c2;
+      candles.push({ o, c: c2, h: Math.max(o, c2) + rnd(.01, .05), l: Math.min(o, c2) - rnd(.01, .05), rug });
+      if (candles.length > max) candles.shift();
+      if (rug) flash = 1;
+    }
+    for (let i = 0; i < max - 2; i++) add(false);
+    let tick = performance.now();
+    (function f(now) {
+      requestAnimationFrame(f); if (now - last < 33) return; last = now;
+      if (now - tick > 650) { tick = now; nextRug--; add(nextRug <= 0); if (nextRug <= 0) nextRug = rnd(25, 45); off = 0; }
+      off = Math.min(step, off + step * 33 / 650);
+      x.clearRect(0, 0, 1920, 1080);
+      if (flash > 0) { x.fillStyle = 'rgba(214,60,60,' + (flash * .18).toFixed(3) + ')'; x.fillRect(X0, 0, X1 - X0, 330); flash = Math.max(0, flash - .03); }
+      candles.forEach((k, i) => {
+        const cx = X0 + i * step - off, up = k.c >= k.o, col = k.rug ? 'rgba(214,60,60,.55)' : up ? 'rgba(38,56,180,.38)' : 'rgba(236,184,67,.6)';
+        x.strokeStyle = col; x.lineWidth = 2; x.beginPath(); x.moveTo(cx + W / 2, Y(k.h)); x.lineTo(cx + W / 2, Y(k.l)); x.stroke();
+        x.fillStyle = col; x.fillRect(cx, Y(Math.max(k.o, k.c)), W, Math.max(3, Math.abs(Y(k.c) - Y(k.o))));
+      });
+    })(0);
+  }
+}
+startBg();
 
 // ---------- Rugs.fun look ----------
 // Navy panels, mustard accents, cream background, Rugs.fun banner instead of the Vega one.
