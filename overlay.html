@@ -43,7 +43,7 @@ html,body{margin:0;background:#0b0b0c;overflow:hidden}
 @keyframes eq{from{transform:scaleY(.25)}to{transform:scaleY(1)}}
 .cm{animation:cin .35s ease-out}
 @keyframes cin{from{opacity:0;transform:translateY(14px)}}
-#pv{position:fixed;left:12px;bottom:12px;z-index:9;font:700 15px system-ui,sans-serif;color:#fff;background:#1f4fae;border:0;border-radius:22px;padding:12px 18px;min-height:44px;cursor:pointer}
+#pv{position:fixed;right:12px;top:12px;z-index:9;font:700 15px system-ui,sans-serif;color:#fff;background:#1f4fae;border:0;border-radius:22px;padding:12px 18px;min-height:44px;cursor:pointer}
 #ph{position:fixed;display:none;border:10px solid #2a2a2e;border-radius:28px;box-shadow:0 0 0 2px #444;pointer-events:none}
 body.phone #ph{display:block}
 #cap{position:fixed;left:0;right:0;bottom:14px;text-align:center;font:15px system-ui,sans-serif;color:#bbb;display:none}body.phone #cap{display:block}
@@ -71,7 +71,7 @@ html.obs #bg{clip-path:path(evenodd,'M0 0H1920V1080H0Z M68 118H1338V813L1294 857
 .rb2 .s b{color:#6f9bff}
 
 .LG{font-family:'Luckiest Guy','Anton',sans-serif;letter-spacing:1px}
-html.rugs #bg{background:radial-gradient(60% 50% at 30% 0%,rgba(236,184,67,.30),transparent 70%),radial-gradient(45% 45% at 100% 100%,rgba(38,56,180,.14),transparent 70%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cg fill='none' stroke='%23141c60' stroke-opacity='.07' stroke-width='2'%3E%3Cpath d='M0 60H120M60 0V120'/%3E%3C/g%3E%3C/svg%3E") 0 0/120px 120px,#f4eee0}
+html.rugs #bg{background:radial-gradient(60% 50% at 30% 0%,rgba(236,184,67,.30),transparent 70%),radial-gradient(45% 45% at 100% 100%,rgba(38,56,180,.14),transparent 70%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cg fill='none' stroke='%23141c60' stroke-opacity='.07' stroke-width='2'%3E%3Cpath d='M0 60H120M60 0V120'/%3E%3C/g%3E%3Cg fill='%23141c60' fill-opacity='.06'%3E%3Crect x='20' y='30' width='10' height='40'/%3E%3Crect x='80' y='50' width='10' height='30'/%3E%3C/g%3E%3C/svg%3E") 0 0/120px 120px,#f4eee0}
 html.rugs .bar{background:#141c60;box-shadow:inset 0 0 0 3px #ecb843}
 html.rugs #rb{font-family:'Luckiest Guy','Anton',sans-serif;letter-spacing:1px;color:#ecb843!important}
 html.rugs #rt{color:#f4eee0!important}
@@ -448,7 +448,8 @@ function tickMusic() {
 // Rugs.fun: faint candlestick chart that keeps climbing, with the odd red "rug" candle and a RUGGED stamp.
 // Drawn at ~30 fps on one canvas behind everything; in OBS mode the game window stays see-through.
 function startBg() {
-  const host = $('bg'); if (!host || IS_V) return; // Vega keeps its original glitch background
+  return; // animated backgrounds switched off: both screens use their original backgrounds
+  const host = $('bg'); if (!host || IS_V) return;
   const c = document.createElement('canvas'); c.width = 1920; c.height = 1080;
   c.style.cssText = 'position:absolute;inset:0;width:1920px;height:1080px';
   host.appendChild(c);
