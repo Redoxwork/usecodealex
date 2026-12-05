@@ -158,8 +158,8 @@ if (IS_R) document.documentElement.classList.add('rugs');
 const ACC = IS_R ? '#ecb843' : '#6f9bff', ACC2 = IS_R ? '#2638b4' : '#1f4fae', DIM = IS_R ? '#6b6f9c' : '#55555a';
 
 // Sample data for the GitHub preview (copied from the site when this page was made).
-let CFG = {"races": {"vega": {"pool": 500, "code": "ALEX", "period": "Monthly", "start": "", "end": "2026-12-31T10:05:00.000Z", "promo": "150 free spins, no deposit"}, "rugs": {"pool": 1.5, "code": "Aleex", "period": "Every 2 weeks", "start": "2026-12-01T16:40:00.000Z", "end": "2026-12-15T04:59:00.000Z", "promo": ""}}, "site": {"maintenance": false, "socials": {"x": "https://x.com/Alexx_", "kick": "https://kick.com/alexx", "tg": "https://t.me/alexx6ix", "dc": "https://discord.gg/U5HHBWGQwK"}, "giveaway": {"on": true}}};
-let LV = {"boards": {"vega": [["am***4", 231.46], ["Vi***e", 32.7], ["ZE***P", 30.14], ["kh***a", 13.56], ["Ta***e", 11], ["Fu***e", 2]], "rugs": [["Ik***x", 872.27], ["Gr***6", 151.82], ["am***4", 141.18], ["Ho***j", 138.92], ["Ni***7", 51.33], ["fu***e", 24.34], ["Ju***r", 9.8]]}, "star": {"vega": {"nm": "am***4", "v": 231.46}, "rugs": {"nm": "Ik***x", "v": "+1"}}, "give": {"cur": null, "recent": []}};
+let CFG = {"races": {"vega": {"pool": 500, "prizes": [160, 100, 70, 50, 40, 30, 25, 25], "code": "ALEX", "period": "Monthly", "start": "", "end": "2026-12-31T10:05:00.000Z", "promo": "150 free spins, no deposit"}, "rugs": {"pool": 1.5, "prizes": [0.6, 0.4, 0.25, 0.15, 0.1], "code": "Aleex", "period": "Every 2 weeks", "start": "2026-12-01T16:40:00.000Z", "end": "2026-12-15T04:59:00.000Z", "promo": ""}}, "site": {"maintenance": false, "socials": {"x": "https://x.com/Alexx_", "kick": "https://kick.com/alexx", "tg": "https://t.me/alexx6ix", "dc": "https://discord.gg/U5HHBWGQwK"}, "giveaway": {"on": true}}};
+let LV = {"boards": {"vega": [["am***4", 231.46], ["Yu***r", 223.8], ["Vi***e", 32.7], ["ZE***P", 30.14], ["kh***a", 20.23], ["Ta***e", 11], ["Fu***e", 2]], "rugs": [["Ik***x", 873.88], ["Ni***7", 154.97], ["Gr***6", 151.82], ["am***4", 141.18], ["Ho***j", 138.92], ["fu***e", 26.11], ["Ju***r", 9.8]]}, "totals": {"vega": 551.33, "rugs": 1496.68}, "star": {"vega": {"nm": "am***4", "v": 231.46}, "rugs": {"nm": "Ik***x", "v": "+1"}}, "give": {"cur": null, "recent": []}};
 const SAMPLE_CHAT = [["SUB", "mazzy", "yooo alex", 0], ["", "slotgoblin", "that hit was insane 🔥", 1], ["MOD", "kirbo_77", "welcome in everyone", 0], ["", "nightowl_ca", "code ALEX on vega, got it", 1], ["SUB", "ripzz", "what we playing tonight", 0], ["", "lilsteve", "first time here, love the overlay", 1], ["SUB", "tankk", "LETS GOOO", 0], ["", "jules.x", "hi alex 👋", 1], ["MOD", "kirbo_77", "follow + notifs on 🔔", 0], ["", "deano", "gl gl", 1], ["SUB", "mazzy", "the eyes 👀", 0], ["", "vibe.chk", "this music slaps", 1], ["", "rocco22", "big win incoming", 0], ["SUB", "ripzz", "W stream", 1], ["", "kayla.m", "hey chat", 0], ["MOD", "kirbo_77", "be nice in chat", 0], ["", "pixelpete", "just joined the discord", 1], ["SUB", "tankk", "one more spin", 0]];
 
 const $ = (id) => document.getElementById(id);
@@ -679,6 +679,9 @@ if (LIVE) {
   setInterval(raceClock, 1000);
   setInterval(raceRotate, 5000);
 } else {
+  // Preview: show the race bar with the sample data (music bar is only for the live overlay with Tuna).
+  setupMusic(); buildRaceBar(); $('mus').style.display = 'none'; $('race').style.display = 'flex';
+  setInterval(raceClock, 1000); setInterval(raceRotate, 5000); raceClock();
   let ci = 0;
   const sb = (m) => m[0] === 'MOD' ? ['moderator'] : m[0] === 'SUB' ? ['subscriber'] : [];
   for (; ci < 12; ci++) addMsg(SAMPLE_CHAT[ci][1], SAMPLE_CHAT[ci][2], false, '', sb(SAMPLE_CHAT[ci]));
