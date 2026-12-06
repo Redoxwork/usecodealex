@@ -273,6 +273,7 @@ async function pollCasinoNow(race) {
     live.boards[race] = full[race].map((r) => [R.mask(r[0]), r[1]]);
     live.totals[race] = Math.round(total * 100) / 100;
     delete live.errors[race];
+    log('[' + race + '] pulled ' + rows.length + ' players, $' + live.totals[race]);
     if (wk.start && wk.noData && wk.noData[race]) {
       wk.base[race] = race === 'vega' ? amounts(full[race]) : ranks(full[race]);
       wk.noData[race] = false;
