@@ -46,14 +46,17 @@ async function vega() {
   const monthBack = new Date(end); monthBack.setUTCMonth(monthBack.getUTCMonth() - 1);
   const from = !isNaN(st) ? st : monthBack.getTime();
   console.log('Race window the site uses:', new Date(from).toISOString(), '->', new Date(Math.min(Date.now(), end)).toISOString());
-  const url = `https://api.vega.bet/api/v1/leaderboard?from=${encodeURIComponent(new Date(from).toISOString())}&to=${encodeURIComponent(new Date(Math.min(Date.now(), end)).toISOString())}&limit=100`;
+  const url = `https://api.vega.bet/api/v1/leaderboard?from=${encodeURIComponent(new Date(from).toISOString())}&to=${encodeURIComponent(new Date(Math.min(Date.now(), end)).toISOString())}&limit=100` + (process.argv[2] || '');
   const headers = { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36', [process.env.VEGA_API_HEADER || 'x-api-key']: key };
   const r = await curl(url, headers);
   console.log('HTTP', r.status, r.err || '');
   let j; try { j = JSON.parse(r.text); } catch (_) { return console.log('Not JSON:', r.text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 200)); }
   const list = j.leaderboard || [];
   console.log(list.length + ' players from Vega:');
-  for (const u of list) console.log('  ' + u.user_name + '  $' + u.wager_amount + '  (Vega updated ' + (u.last_updated ? new Date(u.last_updated).toISOString() + ', ' + ago(Date.parse(u.last_updated)) : '?') + ')');
+  const find = (process.argv[3] || '').toLowerCase();
+  if (find) { const hit = list.filter((u) => String(u.user_name).toLowerCase().includes(find)); console.log(hit.length ? 'FOUND: ' + JSON.stringify(hit) : 'NOT FOUND: ' + find); }
+  console.log('Keys Vega sends:', Object.keys(j).join(', '));
+  list.forEach((u, i) => console.log('  ' + (i + 1) + '. ' + u.user_name + '  wager $' + u.wager_amount + '  deposit $' + u.deposit_amount + '  id ' + u.user_id));
 }
 
 async function rugs() {
@@ -88,5 +91,5 @@ async function rugs() {
   for (const k of ['vega', 'rugs']) console.log('  ' + k + ': ' + ((db.fullBoards || {})[k] || []).length + ' players, total $' + (((db.live || {}).totals || {})[k] ?? '?'));
   console.log('Errors saved:', JSON.stringify((db.live || {}).errors || {}));
   try { await vega(); } catch (e) { console.log('Vega check failed:', e.message); }
-  try { await rugs(); } catch (e) { console.log('Rugs check failed:', e.message); }
+  if (!process.argv[2] && !process.argv[3]) try { await rugs(); } catch (e) { console.log('Rugs check failed:', e.message); }
 })();
